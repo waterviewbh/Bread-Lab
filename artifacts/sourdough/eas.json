@@ -46,7 +46,9 @@
         "android/app/build.gradle",
         "android/build.gradle",
         "android/app/src/main/AndroidManifest.xml",
-        "android/app/proguard-rules.pro"
+        "android/app/proguard-rules.pro",
+        "android/gradle.properties",
+        "android/app/build/outputs/mapping/release/mapping.txt"
       ],
       "env": {
         "EXPO_PUBLIC_DOMAIN": "bread-lab.clanmcmains.com",
