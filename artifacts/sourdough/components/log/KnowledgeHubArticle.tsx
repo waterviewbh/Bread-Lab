@@ -1,6 +1,6 @@
 // artifacts/sourdough/components/log/KnowledgeHubArticle.tsx
 import React from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator, Modal } from "react-native";
+import { View, Text, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator, Modal, useWindowDimensions } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { fonts, spacing, radius, typography } from "@/constants/theme";
 import { Feather, Ionicons } from "@expo/vector-icons";
@@ -11,6 +11,7 @@ import { useScienceArticle } from "@/hooks/useScienceArticle";
 import { MathjaxFactory } from "react-native-math-view";
 import { SvgXml } from "react-native-svg";
 import { colorizeEquationSvg } from "./equationSvgColor";
+import { layoutEquation } from "./equationLayout";
 
 const mathjax = MathjaxFactory({ ex: 8, em: 16 });
 
@@ -63,6 +64,8 @@ function InlineMarkdown({ text, style }: { text: string; style?: any }) {
  */
 function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
   const [modalVisible, setModalVisible] = React.useState(false);
+  const [articleWidth, setArticleWidth] = React.useState(0);
+  const { width: windowWidth } = useWindowDimensions();
 
   const result = React.useMemo(() => {
     try {
@@ -77,23 +80,28 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
     return null;
   }
 
-  const coloredSvg = colorizeEquationSvg(result.svg, colors.foreground);
-  const modalWidth = result.size.width * 1.5;
-  const modalHeight = result.size.height * 1.5;
+  const lines = articleWidth > 0
+    ? layoutEquation(formula, articleWidth - 12, latex => mathjax.toSVG(latex))
+    : [result];
 
   return (
     <>
       <Pressable
         onPress={() => setModalVisible(true)}
         style={({ pressed }) => [s.mathPressable, pressed && { opacity: 0.7 }]}
+        onLayout={event => setArticleWidth(event.nativeEvent.layout.width)}
       >
         <View style={s.mathContainer}>
-          <SvgXml
-            xml={coloredSvg}
-            width={result.size.width}
-            height={result.size.height}
-            fill={colors.foreground}
-          />
+          {lines.map((line, index) => {
+            const scale = articleWidth > 0 ? Math.min(1, (articleWidth - 12) / line.size.width) : 1;
+            return <SvgXml
+              key={index}
+              xml={colorizeEquationSvg(line.svg, colors.foreground)}
+              width={line.size.width * scale}
+              height={line.size.height * scale}
+              fill={colors.foreground}
+            />;
+          })}
         </View>
       </Pressable>
 
@@ -116,12 +124,16 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
           >
             <ScrollView contentContainerStyle={s.modalScrollContentVertical}>
               <View style={[s.modalMathBox, { backgroundColor: colors.background }]}>
-                <SvgXml
-                  xml={coloredSvg}
-                  width={modalWidth}
-                  height={modalHeight}
-                  fill={colors.foreground}
-                />
+                {lines.map((line, index) => {
+                  const scale = Math.min(1.5, (windowWidth - 100) / line.size.width);
+                  return <SvgXml
+                    key={index}
+                    xml={colorizeEquationSvg(line.svg, colors.foreground)}
+                    width={line.size.width * scale}
+                    height={line.size.height * scale}
+                    fill={colors.foreground}
+                  />;
+                })}
               </View>
             </ScrollView>
           </ScrollView>
