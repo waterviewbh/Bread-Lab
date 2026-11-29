@@ -74,6 +74,7 @@
     "@expo-google-fonts/libre-caslon-text": "^0.4.0",
     "@supabase/supabase-js": "^2.105.4",
     "expo": "~54.0.34",
+    "expo-build-properties": "~1.0.10",
     "expo-clipboard": "~8.0.7",
     "expo-dev-client": "~6.0.21",
     "react": "19.1.0",

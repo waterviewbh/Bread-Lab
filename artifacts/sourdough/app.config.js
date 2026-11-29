@@ -60,6 +60,12 @@ module.exports = {
     backgroundColor: "#F5F0E6"
   },
   plugins: [
+    ["expo-build-properties", {
+      android: {
+        enableMinifyInReleaseBuilds: true,
+        enableShrinkResourcesInReleaseBuilds: true
+      }
+    }],
     "expo-router",
     "expo-font",
     "expo-web-browser",
