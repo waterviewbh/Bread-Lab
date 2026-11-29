@@ -37,6 +37,9 @@ Welcome to the central documentation hub for Bread Lab. This directory serves as
 - [Session: React 19 & RNTL v14 Testing Infrastructure Baseline (2026-09-27)](file:///E:/Bread-Lab/docs/journal/2026-09-27_react19_rntl14_testing_stack.artifact.md)
 - [Session: AGP Upgrade to 8.13.2 & Buildscript Configuration (2026-09-26)](file:///E:/Bread-Lab/docs/journal/2026-09-26_agp_upgrade_and_ide_admin.artifact.md)
 
+#### 📦 Version 2.6.2
+- [Session: Science Article Equation Regression Protection (2026-11-29)](file:///E:/Bread-Lab/docs/journal/2026-11-29_science_article_equation_regressions.artifact.md) [FOCUSED TESTS PASSED; WRAPPER INTEGRATION UNVERIFIED]
+
 #### 📦 Version 2.6.1
 - [Session: Recipe Inoculant Identity Pills (2026-11-27)](file:///E:/Bread-Lab/docs/journal/2026-11-27_recipe_inoculant_pills.artifact.md) [FOCUSED TESTS PASSED; PARTIAL DEVICE VERIFICATION]
 - [Session: Bake Completion and History Lifecycle (2026-11-26)](file:///E:/Bread-Lab/docs/journal/2026-11-26_bake_history_maestro_smoke.artifact.md) [ISOLATED DEVICE SMOKE PASSED]
