@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <g fill="none" stroke="#5B3420" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Clipboard outline -->
+    <path d="M15.5 11.5H12.8a2.3 2.3 0 0 0-2.3 2.3v23.4a2.3 2.3 0 0 0 2.3 2.3h10.5"/>
+    <path d="M30.5 11.5h4.7a2.3 2.3 0 0 1 2.3 2.3v10.5"/>
+    <!-- Top clip and punched hole -->
+    <path d="M18.2 8.8h11.6a1.8 1.8 0 0 1 1.8 1.8v3.1H16.4v-3.1a1.8 1.8 0 0 1 1.8-1.8Z"/>
+    <circle cx="24" cy="8.8" r="2.2" fill="#5B3420" stroke="none"/>
+    <!-- Export arrow -->
+    <path d="M22.5 29.5H37"/>
+    <path d="m31.8 24.5 5.2 5-5.2 5"/>
+  </g>
+</svg>
