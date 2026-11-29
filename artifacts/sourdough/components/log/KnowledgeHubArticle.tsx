@@ -10,6 +10,7 @@ import { ScienceArticle } from "@/lib/scienceArticles";
 import { useScienceArticle } from "@/hooks/useScienceArticle";
 import { MathjaxFactory } from "react-native-math-view";
 import { SvgXml } from "react-native-svg";
+import { colorizeEquationSvg } from "./equationSvgColor";
 
 const mathjax = MathjaxFactory({ ex: 8, em: 16 });
 
@@ -76,6 +77,7 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
     return null;
   }
 
+  const coloredSvg = colorizeEquationSvg(result.svg, colors.foreground);
   const modalWidth = result.size.width * 1.5;
   const modalHeight = result.size.height * 1.5;
 
@@ -87,7 +89,7 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
       >
         <View style={s.mathContainer}>
           <SvgXml
-            xml={result.svg}
+            xml={coloredSvg}
             width={result.size.width}
             height={result.size.height}
             fill={colors.foreground}
@@ -115,7 +117,7 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
             <ScrollView contentContainerStyle={s.modalScrollContentVertical}>
               <View style={[s.modalMathBox, { backgroundColor: colors.background }]}>
                 <SvgXml
-                  xml={result.svg}
+                  xml={coloredSvg}
                   width={modalWidth}
                   height={modalHeight}
                   fill={colors.foreground}
