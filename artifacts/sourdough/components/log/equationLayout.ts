@@ -19,7 +19,7 @@ function breakOpportunities(formula: string): { end: number; depth: number }[] {
     if (command) {
       breaks.push({ end: i + command.length, depth });
       i += command.length - 1;
-    } else if ("=+-".includes(char) && i > 0 && i < formula.length - 1) {
+    } else if ("=+-−×÷".includes(char) && i > 0 && i < formula.length - 1) {
       breaks.push({ end: i + 1, depth });
     }
   }
