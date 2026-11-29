@@ -11,7 +11,7 @@ import { useScienceArticle } from "@/hooks/useScienceArticle";
 import { MathjaxFactory } from "react-native-math-view";
 import { SvgXml } from "react-native-svg";
 import { colorizeEquationSvg } from "./equationSvgColor";
-import { layoutEquation } from "./equationLayout";
+import { fitEquationScale, layoutEquation } from "./equationLayout";
 
 const mathjax = MathjaxFactory({ ex: 8, em: 16 });
 
@@ -87,15 +87,17 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
   return (
     <>
       <Pressable
+        testID="equation-enlarge"
         onPress={() => setModalVisible(true)}
         style={({ pressed }) => [s.mathPressable, pressed && { opacity: 0.7 }]}
         onLayout={event => setArticleWidth(event.nativeEvent.layout.width)}
       >
         <View style={s.mathContainer}>
           {lines.map((line, index) => {
-            const scale = articleWidth > 0 ? Math.min(1, (articleWidth - 12) / line.size.width) : 1;
+            const scale = articleWidth > 0 ? fitEquationScale(line.size.width, articleWidth - 12) : 1;
             return <SvgXml
               key={index}
+              testID={`equation-inline-svg-${index}`}
               xml={colorizeEquationSvg(line.svg, colors.foreground)}
               width={line.size.width * scale}
               height={line.size.height * scale}
@@ -125,9 +127,10 @@ function LatexRenderer({ formula, colors }: { formula: string; colors: any }) {
             <ScrollView contentContainerStyle={s.modalScrollContentVertical}>
               <View style={[s.modalMathBox, { backgroundColor: colors.background }]}>
                 {lines.map((line, index) => {
-                  const scale = Math.min(1.5, (windowWidth - 100) / line.size.width);
+                  const scale = fitEquationScale(line.size.width, windowWidth - 100, 1.5);
                   return <SvgXml
                     key={index}
+                    testID={`equation-modal-svg-${index}`}
                     xml={colorizeEquationSvg(line.svg, colors.foreground)}
                     width={line.size.width * scale}
                     height={line.size.height * scale}

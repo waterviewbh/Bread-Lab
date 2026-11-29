@@ -129,13 +129,13 @@ export const HELP: HelpTab[] = [
 
 export const CHANGELOG: ChangelogVersion[] = [
     {
-      version: "v2.6.2 alpha-1 thru ", /* -- published 2026XXXX -- */
+      version: "v2.6.2", /* -- alpha-1 thru ; published 2026XXXX -- */
       changes: [
         { type: "Changed", content: "Cleaned up the formatting of the science articles. Equations are now easier to read in dark mode, and long equations wrap." },
       ],
     },
     {
-      version: "v2.6.1 delta-1 thru zeta-14", /* -- published 20261128 -- */
+      version: "v2.6.1", /* -- delta-1 thru zeta-14; published 20261128 -- */
       changes: [
         { type: "Changed", content: "Iterated recipe names now show their iteration number in the name field automatically - nothing needed on your end." },
         { type: "Changed", content: "Improved the handoff from completed bake to the History page; bakes now show up in History before they're reviewed and scored." },

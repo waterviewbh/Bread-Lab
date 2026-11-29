@@ -1,4 +1,4 @@
-import { equationBreaks, layoutEquation } from "../equationLayout";
+import { equationBreaks, fitEquationScale, layoutEquation } from "../equationLayout";
 
 const render = (latex: string) => ({ svg: latex, size: { width: latex.length * 10, height: 20 } });
 
@@ -19,4 +19,18 @@ it("breaks blended velocity at operator endings without losing mathematical cont
 
 it("does not split LaTeX commands or braced subscripts and fractions", () => {
   expect(equationBreaks("\\frac{a+b}{c-d} = \\text{x+y} + z")).toEqual([17, 30]);
+});
+
+it.each(["-", "\\times", "\\div"])("keeps %s at the end of the preceding line", operator => {
+  const formula = `a ${operator} b`;
+  const lines = layoutEquation(formula, 20, render).map(line => line.svg);
+  expect(lines[0]).toBe(`a ${operator}`);
+  expect(lines[1]).toBe("b");
+});
+
+it("fits a first break fragment wider than a narrow viewport", () => {
+  const lines = layoutEquation("longVariable + next", 50, render);
+  expect(lines[0].size.width).toBeGreaterThan(50);
+  expect(lines[0].size.width * fitEquationScale(lines[0].size.width, 50)).toBeLessThanOrEqual(50);
+  expect(fitEquationScale(100, 500, 1.5)).toBe(1.5);
 });

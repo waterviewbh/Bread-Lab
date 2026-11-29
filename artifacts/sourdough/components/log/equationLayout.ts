@@ -30,6 +30,10 @@ export function equationBreaks(formula: string): number[] {
   return breakOpportunities(formula).map(opportunity => opportunity.end);
 }
 
+export function fitEquationScale(width: number, maxWidth: number, preferred = 1): number {
+  return Math.min(preferred, maxWidth / width);
+}
+
 export function layoutEquation(
   formula: string,
   maxWidth: number,
