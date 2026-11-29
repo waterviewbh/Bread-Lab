@@ -42,6 +42,12 @@
       "android": {
         "buildType": "app-bundle"
       },
+      "buildArtifactPaths": [
+        "android/app/build.gradle",
+        "android/build.gradle",
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/proguard-rules.pro"
+      ],
       "env": {
         "EXPO_PUBLIC_DOMAIN": "bread-lab.clanmcmains.com",
         "EXPO_PUBLIC_SUPABASE_URL": "https://kzueaxbloujtudxzqoju.supabase.co",
