@@ -21,8 +21,8 @@ export interface ScienceArticle {
 }
 
 export const FALLBACK_ARTICLES: Record<string, ScienceArticle> = {
-  bulk_engine_physics: {
-    slug: "bulk_engine_physics",
+  bulk_thermodynamics: {
+    slug: "bulk_thermodynamics",
     title: "The Physics of Bulk Fermentation: Thermal Mass & Rate Tracking",
     blocks: [
       {

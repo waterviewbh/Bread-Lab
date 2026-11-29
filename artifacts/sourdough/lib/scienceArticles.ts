@@ -1,5 +1,6 @@
 // lib/scienceArticles.ts
 import { supabase } from "./supabase";
+import { FALLBACK_ARTICLES } from "@/constants/scienceContents";
 
 export type ScienceContentBlock =
   | { type: "paragraph"; text: string; italic?: boolean }
@@ -37,24 +38,33 @@ function mapArticle(data: any): ScienceArticle {
  * Fetches a single science article by its slug.
  */
 export async function fetchScienceArticleBySlug(slug: string): Promise<ScienceArticle> {
-  if (!supabase) throw new Error("Supabase client not initialized");
+  const fallback = Object.prototype.hasOwnProperty.call(FALLBACK_ARTICLES, slug)
+    ? FALLBACK_ARTICLES[slug]
+    : undefined;
 
-  let query = supabase
-    .from("science_articles")
-    .select("*")
-    .eq("slug", slug);
+  try {
+    if (!supabase) throw new Error("Supabase client not initialized");
 
-  if (!__DEV__) {
-    query = query.eq("is_published", true);
+    let query = supabase
+      .from("science_articles")
+      .select("*")
+      .eq("slug", slug);
+
+    if (!__DEV__) {
+      query = query.eq("is_published", true);
+    }
+
+    const { data, error } = await query.single();
+
+    if (error || !data) {
+      throw new Error(`Failed to fetch article [${slug}]: ${error?.message ?? "article not found"}`);
+    }
+
+    return mapArticle(data);
+  } catch (error) {
+    if (fallback) return fallback;
+    throw error;
   }
-
-  const { data, error } = await query.single();
-
-  if (error) {
-    throw new Error(`Failed to fetch article [${slug}]: ${error.message}`);
-  }
-
-  return mapArticle(data);
 }
 
 /**

@@ -3,7 +3,7 @@
 
 INSERT INTO public.science_articles (slug, title, is_published, blocks, further_study_topics)
 VALUES (
-  'bulk_engine_physics',
+  'bulk_thermodynamics',
   'The Physics of Bulk Fermentation: Thermal Mass & Rate Tracking',
   true,
   '[
