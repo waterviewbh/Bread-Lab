@@ -32,17 +32,6 @@ module.exports = {
     package: "com.waterviewbakehouse.breadlab",
     unstable_interopComponents: ["RNMathView"],
     versionCode: versionData.versionCode,
-    intentFilters: [
-      {
-        action: "SEND",
-        category: ["DEFAULT"],
-        data: [
-          {
-            mimeType: "text/plain"
-          }
-        ]
-      }
-    ],
     permissions: [
       "android.permission.CAMERA",
       "android.permission.READ_EXTERNAL_STORAGE",
@@ -66,6 +55,7 @@ module.exports = {
         enableShrinkResourcesInReleaseBuilds: true
       }
     }],
+    "./plugins/withBreadLabAndroid",
     "expo-router",
     "expo-font",
     "expo-web-browser",
