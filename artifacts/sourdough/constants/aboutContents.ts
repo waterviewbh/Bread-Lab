@@ -129,9 +129,10 @@ export const HELP: HelpTab[] = [
 
 export const CHANGELOG: ChangelogVersion[] = [
     {
-      version: "v2.6.2", /* -- alpha-1 thru ; published 2026XXXX -- */
+      version: "v2.7.0", /* -- alpha-1 thru alpha-12; published 20261130 -- */
       changes: [
         { type: "Changed", content: "Cleaned up the formatting of the science articles. Equations are now easier to read in dark mode, and long equations wrap." },
+        { type: "Changed", content: "Brought the app into R8/Obfuscation compliance for continued use in the Play Store." },
       ],
     },
     {
