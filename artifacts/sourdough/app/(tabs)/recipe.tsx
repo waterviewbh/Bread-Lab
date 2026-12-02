@@ -59,6 +59,7 @@ import {
 import {
   loadAll as loadAllData,
   writeRecipesLocal,
+  appendRecipeLocal,
   writeBakesLocal,
   upsertBakeRemote,
   upsertRecipeRemote,
@@ -397,16 +398,38 @@ const elapsed = activeBakeId === bakes[0]?.id ? elapsed1 : elapsed2;
     }
 
     const deviceId = await getDeviceId().catch(() => '');
+    const token = await getStoredToken();
+    if (token && currentUser?.id !== token) {
+      throw new Error("Recipe import owner does not match the active workspace.");
+    }
 
     // 2. Strict Normalization
     const normalizedPayload = normalizePortableRecipe(portableRecipe, {
       id: Date.now().toString(),
       deviceId,
-      userId: currentUser?.id ?? null,
+      userId: token ?? undefined,
     });
 
-    // 3. Strict Persistence
-    await api.recipes.upsert(normalizedPayload);
+    // 3. Persist in the active workspace only.
+    if (token) {
+      await api.recipes.upsert(normalizedPayload);
+    } else {
+      await appendRecipeLocal({
+        id: normalizedPayload.id,
+        userId: "anonymous",
+        name: normalizedPayload.name,
+        overview: normalizedPayload.overview,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        yieldValue: String(normalizedPayload.yield_value ?? 1),
+        phases: normalizedPayload.phases.map((p: any) => ({
+          key: p.key,
+          name: p.name,
+          ingredients: Array.isArray(p.ingredients) ? p.ingredients : textToCheckableLines(p.ingredients || "", "ing"),
+          instructions: Array.isArray(p.instructions) ? p.instructions : textToCheckableLines(p.instructions || "", "ins"),
+        })),
+      });
+    }
 
     // 4. Reload recipes & explicit lifecycle state purge
     await refresh();

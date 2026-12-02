@@ -497,11 +497,10 @@ export const api = {
   recipes: {
     list: async (deviceId?: string, userId?: string): Promise<ApiRecipe[]> => {
       const resolvedUserId = userId !== undefined ? userId : await getStoredToken();
+      if (!resolvedUserId?.trim()) throw new NlaSupabaseBoundaryError("recipes.list");
       if (!supabase) return [];
       return executeWithBoundaryCheck(resolvedUserId, async () => {
-        const filter = ownerFilter(deviceId, resolvedUserId);
-        if (!filter) return [];
-        const { data, error } = await supabase.from("recipes").select("*").or(filter).order("created_at", { ascending: false }).returns<RecipeRow[]>();
+        const { data, error } = await supabase.from("recipes").select("*").eq("user_id", resolvedUserId).order("created_at", { ascending: false }).returns<RecipeRow[]>();
         if (error) throw error;
         return (data ?? []).map(rowToApiRecipe);
       });

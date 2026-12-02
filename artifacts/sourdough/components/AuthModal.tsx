@@ -619,7 +619,7 @@ export default function AuthModal({ visible, currentUser, onClose, onAuthChange,
               >
                 <Ionicons name="log-out-outline" size={18} color={colors.destructive || "#EF4444"} />
                 <Text style={[s.outlineButtonText, { color: colors.destructive || "#EF4444" }]}>
-                  Sign Out / Remove Name
+                  Sign Out
                 </Text>
               </Pressable>
             </View>

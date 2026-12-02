@@ -37,6 +37,10 @@ Welcome to the central documentation hub for Bread Lab. This directory serves as
 - [Session: React 19 & RNTL v14 Testing Infrastructure Baseline (2026-09-27)](file:///E:/Bread-Lab/docs/journal/2026-09-27_react19_rntl14_testing_stack.artifact.md)
 - [Session: AGP Upgrade to 8.13.2 & Buildscript Configuration (2026-09-26)](file:///E:/Bread-Lab/docs/journal/2026-09-26_agp_upgrade_and_ide_admin.artifact.md)
 
+#### 📦 Version 2.7.0
+- [Session: Issue #98 Build, Dependency, and Runtime Health Audit (2026-11-29–30)](file:///E:/Bread-Lab/docs/journal/2026-11-30_issue_98_build_dependency_runtime_audit.artifact.md) [READ-ONLY AUDIT; NO DEMONSTRATED DEFECT]
+- [Session: Issue #58 Native Share Receiver and R8 Prebuild Reproducibility (2026-11-29–30)](file:///E:/Bread-Lab/docs/journal/2026-11-30_issue_58_native_share_r8_prebuild.artifact.md) [READY TO CLOSE; RELEASE AND DEVICE VALIDATION RECORDED]
+
 #### 📦 Version 2.6.2
 - [Session: Science Article Equation Regression Protection (2026-11-29)](file:///E:/Bread-Lab/docs/journal/2026-11-29_science_article_equation_regressions.artifact.md) [FOCUSED TESTS PASSED; WRAPPER INTEGRATION UNVERIFIED]
 

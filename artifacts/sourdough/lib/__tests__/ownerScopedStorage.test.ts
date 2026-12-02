@@ -1,5 +1,5 @@
 import { getOwnerStorageKey, APP_STORAGE_KEYS, quarantineOperationalData, QUARANTINE_KEY, validateOperationalData } from "../storageUtils";
-import { loadAll, writeRecipesLocal, appendRecipeLocal, addToRecipeTombstone, getRecipeTombstone, upsertBakeRemote } from "../recipeStorage";
+import { loadAll, writeRecipesLocal, appendRecipeLocal, archiveIntermediateIterations, addToRecipeTombstone, getRecipeTombstone, upsertBakeRemote } from "../recipeStorage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { rowToApiBakeSession } from "../api";
 import { getDeviceId } from "../deviceId";
@@ -202,8 +202,25 @@ describe("Issue #24: Deterministic Workspace Transition & Lifecycle Safety", () 
       { id: "r-missing", name: "Missing Owner", userId: "", phases: [{ key: "p1", name: "Mix" }] }
     ]));
 
+    const { api } = require("../api");
+    const list = jest.spyOn(api.recipes, "list");
     const { recipes } = await loadAll();
     expect(recipes.map(r => r.id)).toEqual(["r-anon"]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("archives NLA iterations locally without a remote recipe upsert", async () => {
+    const authModule = require("../auth");
+    jest.spyOn(authModule, "getStoredToken").mockResolvedValue(null);
+    const { api } = require("../api");
+    const upsert = jest.spyOn(api.recipes, "upsert");
+    const key = getOwnerStorageKey(APP_STORAGE_KEYS.RECIPES, "anonymous");
+    const recipe = (id: string, parentRecipeId: string | null) => ({ id, userId: "anonymous", name: id, parentRecipeId, createdAt: 1, updatedAt: 1, phases: [] });
+    await AsyncStorage.setItem(key, JSON.stringify([recipe("master", null), recipe("i1", "master"), recipe("i2", "master"), recipe("i3", "master")]));
+    await archiveIntermediateIterations("master");
+    const stored = JSON.parse((await AsyncStorage.getItem(key))!);
+    expect(stored.find((r: any) => r.id === "i3")).toEqual(expect.objectContaining({ userId: "anonymous", isArchived: true }));
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it("Test E — Foreign-owner writes are rejected by guarded write path", async () => {

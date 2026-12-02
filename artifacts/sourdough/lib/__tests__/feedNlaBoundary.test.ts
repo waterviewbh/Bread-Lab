@@ -126,12 +126,13 @@ describe("Feed API refuses the NLA workspace (four endpoints) and is unchanged f
       expect(mockFrom).toHaveBeenCalledWith("feed_sessions");
     });
 
-    it("recipes and bakes keep their existing device-scoped behaviour (scheduled for a later change)", async () => {
+    it("recipes refuse NLA remote access while bakes retain their existing device-scoped behaviour", async () => {
       mockFrom.mockImplementation(() => builder([]));
-      await api.recipes.list("device-1", undefined).catch(() => {});
+      await expect(api.recipes.list("device-1", undefined)).rejects.toBeInstanceOf(NlaSupabaseBoundaryError);
+      expect(mockFrom).not.toHaveBeenCalled();
       await api.history.bakes.list("device-1", undefined).catch(() => {});
-      expect(mockFrom).toHaveBeenCalledWith("recipes");
       expect(mockFrom).toHaveBeenCalledWith("bake_sessions");
+      expect(mockFrom).not.toHaveBeenCalledWith("recipes");
     });
   });
 });

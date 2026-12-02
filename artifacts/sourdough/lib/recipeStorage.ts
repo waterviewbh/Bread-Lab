@@ -1113,15 +1113,17 @@ export async function archiveIntermediateIterations(masterId: string): Promise<v
       const token = isNlaOwner(owner) ? null : owner;
 
       const toArchive = iterations.slice(2);
-      for (const r of toArchive) {
+      if (token) {
+        for (const r of toArchive) {
           api.recipes.upsert({
               ...r,
               id: r.id,
               deviceId,
-              userId: token ?? undefined,
+              userId: token,
               name: r.name,
               is_archived: true
           } as any).catch(() => {});
+        }
       }
     } catch (e) {
       console.error("[recipeStorage] Archive failed", e);

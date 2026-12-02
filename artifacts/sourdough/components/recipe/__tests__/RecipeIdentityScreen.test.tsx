@@ -3,6 +3,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import RecipeScreen from "@/app/(tabs)/recipe";
 import type { ActiveBake, SavedRecipe } from "@/lib/recipeTypes";
 import { writeRecipesLocal, loadAll } from "@/lib/recipeStorage";
+import { api } from "@/lib/api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getOwnerStorageKey, APP_STORAGE_KEYS } from "@/lib/storageUtils";
 
 jest.setTimeout(20000);
 
@@ -27,6 +30,12 @@ jest.mock("@/components/recipe/RecipeBuilderListView", () => ({
     return <Pressable testID="open-iteration" onPress={() => onEditRecipe(recipes.find((r: SavedRecipe) => r.id === "recipe-3"))}>
       <Text>Open iteration</Text>
     </Pressable>;
+  },
+}));
+jest.mock("@/components/recipe/BakerReviewModal", () => ({
+  BakerReviewModal: ({ onSaveConfirmed }: any) => {
+    const { Pressable, Text } = require("react-native");
+    return <Pressable testID="confirm-portable-recipe" onPress={() => onSaveConfirmed({ schemaVersion: "1.0", name: "NLA Loaf", phases: [{ key: "incorporating", ingredients: [], instructions: [] }] })}><Text>Confirm portable recipe</Text></Pressable>;
   },
 }));
 jest.mock("@/components/recipe/SegmentBar", () => ({ SegmentBar: () => null }));
@@ -54,6 +63,19 @@ test("RecipeScreen selects the active bake recipe version for Runner", async () 
   await fireEvent.press(screen.getByText("Recipe Runner"));
   await waitFor(() => expect(screen.getByText("Bayside 20 v3")).toBeTruthy());
   expect(screen.queryByText("Bayside 20 v9")).toBeNull();
+});
+
+test("RecipeScreen portable review saves locally in NLA without a remote upsert", async () => {
+  await AsyncStorage.clear();
+  const remote = jest.spyOn(api.recipes, "upsert");
+  await render(<RecipeScreen />);
+  await fireEvent.press(screen.getByTestId("confirm-portable-recipe"));
+  await waitFor(async () => {
+    const raw = await AsyncStorage.getItem(getOwnerStorageKey(APP_STORAGE_KEYS.RECIPES, "anonymous"));
+    expect(JSON.parse(raw ?? "[]")).toEqual(expect.arrayContaining([expect.objectContaining({ name: "NLA Loaf", userId: "anonymous" })]));
+  });
+  expect(remote).not.toHaveBeenCalled();
+  remote.mockRestore();
 });
 
 test("RecipeScreen Edit save persists base name and existing version separately", async () => {

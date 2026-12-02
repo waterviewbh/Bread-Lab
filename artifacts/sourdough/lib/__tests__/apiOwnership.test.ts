@@ -19,7 +19,7 @@ const mockSingle = jest.fn().mockResolvedValue({
 
 const mockChain: any = {
   order: jest.fn().mockReturnThis(),
-  eq: jest.fn().mockReturnThis(),
+  eq: jest.fn().mockImplementation(() => mockChain),
   limit: jest.fn().mockReturnThis(),
   returns: jest.fn().mockReturnThis(),
   maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
@@ -89,9 +89,7 @@ jest.mock("../supabase", () => ({
     from: jest.fn().mockImplementation((table: string) => ({
       select: jest.fn().mockReturnValue({
         or: mockOr,
-        eq: jest.fn().mockReturnValue({
-          single: mockSingle,
-        }),
+        eq: mockChain.eq,
       }),
       insert: mockInsert,
       upsert: mockUpsert,
@@ -195,14 +193,20 @@ describe("API Ownership & Signout Real Implementation", () => {
       error: null,
     });
     await api.recipes.list("dev-1", "user-A");
-    expect(mockOr).toHaveBeenCalledWith("user_id.eq.user-A");
+    expect(mockChain.eq).toHaveBeenCalledWith("user_id", "user-A");
+    expect(mockOr).not.toHaveBeenCalled();
 
-    mockOr.mockClear();
-    getSessionMock.mockResolvedValue({
-      data: { session: null },
-      error: null,
-    });
-    await api.recipes.list("dev-1", undefined);
+    const fromMock = supabase!.from as jest.Mock;
+    fromMock.mockClear();
+    getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
+    await expect(api.recipes.list("dev-1", undefined)).rejects.toThrow();
+    await expect(api.recipes.list("dev-1", "")).rejects.toThrow();
+    expect(fromMock).not.toHaveBeenCalled();
+
+    getSessionMock.mockResolvedValue({ data: { session: { user: { id: "user-A" } } }, error: null });
+    await expect(api.recipes.list("dev-1", "")).rejects.toThrow();
+    await expect(api.recipes.list("dev-1", "user-B")).rejects.toThrow(/Owner\/Session mismatch/);
+    expect(fromMock).not.toHaveBeenCalled();
   });
 
   it("deletes records strictly scoped to owner when authenticated or device when anonymous", async () => {
@@ -403,7 +407,12 @@ describe("API Ownership & Signout Real Implementation", () => {
         mockOr.mockClear();
 
         await m.fn();
-        expect(mockOr).toHaveBeenCalledWith("user_id.eq.user-123");
+        if (m.name === "recipes.list") {
+          expect(mockChain.eq).toHaveBeenCalledWith("user_id", "user-123");
+          expect(mockOr).not.toHaveBeenCalled();
+        } else {
+          expect(mockOr).toHaveBeenCalledWith("user_id.eq.user-123");
+        }
       });
 
       it(`${m.name}: rejects when userId omitted and getStoredToken rejects`, async () => {
