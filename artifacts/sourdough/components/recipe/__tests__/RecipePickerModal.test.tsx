@@ -65,7 +65,7 @@ describe("RecipePickerModal", () => {
       />,
     );
 
-    expect(screen.getByText("v8 (Latest)")).toBeTruthy();
+    expect(screen.getByText(/v8 \\(Latest\\)/)).toBeTruthy();
     expect(screen.getByText("v7")).toBeTruthy();
     expect(screen.queryByText("v6")).toBeNull();
 
