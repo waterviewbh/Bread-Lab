@@ -28,6 +28,33 @@ export function getDisplayVersionLabel(recipe: SavedRecipe): string | undefined 
   return legacyIteration ? `v${Number(legacyIteration[1]) + 1}` : label;
 }
 
+/**
+ * Orders recipe iterations by their explicit version sequence, not creation time.
+ * Legacy v1.x labels are normalized through getDisplayVersionLabel first.
+ * Unnumbered copies follow numbered iterations and retain chronological ordering.
+ */
+export function sortRecipeIterationsNewestFirst(iterations: SavedRecipe[]): SavedRecipe[] {
+  const getVersionNumber = (recipe: SavedRecipe): number | null => {
+    const match = getDisplayVersionLabel(recipe)?.match(/^v(\\d+)$/i);
+    if (!match) return null;
+    const version = Number(match[1]);
+    return Number.isFinite(version) ? version : null;
+  };
+
+  return [...iterations].sort((a, b) => {
+    const aVersion = getVersionNumber(a);
+    const bVersion = getVersionNumber(b);
+
+    if (aVersion !== null && bVersion !== null && aVersion !== bVersion) {
+      return bVersion - aVersion;
+    }
+    if (aVersion !== null && bVersion === null) return -1;
+    if (aVersion === null && bVersion !== null) return 1;
+
+    return (b.createdAt || 0) - (a.createdAt || 0) || b.id.localeCompare(a.id);
+  });
+}
+
 export interface CanonicalPhase {
   key: string;
   name: string;
