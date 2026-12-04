@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -55,7 +55,13 @@ export function RecipeDeck({ master, iterations, onSelect, onPrintRecipe, onShar
     return items;
   }, [master, iterations]);
 
-  const [activeRecipeId, setActiveRecipeId] = useState(visibleLineage[visibleLineage.length - 1].id);
+  const latestRecipeId = visibleLineage[visibleLineage.length - 1].id;
+  const [activeRecipeId, setActiveRecipeId] = useState(latestRecipeId);
+
+  useEffect(() => {
+    setActiveRecipeId(latestRecipeId);
+  }, [latestRecipeId]);
+
   const activeRecipe = useMemo(() =>
     visibleLineage.find(r => r.id === activeRecipeId) || visibleLineage[visibleLineage.length - 1]
   , [activeRecipeId, visibleLineage]);
