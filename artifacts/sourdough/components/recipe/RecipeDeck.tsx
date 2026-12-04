@@ -18,7 +18,7 @@ import { findMatchingLineageVersion, getDisplayRecipeName, getDisplayVersionLabe
 
 interface Props {
   master: SavedRecipe;
-  iterations: SavedRecipe[]; // Assumed sorted by date desc (latest first)
+  iterations: SavedRecipe[]; // Sorted by explicit version sequence (latest first)
   onSelect: (recipe: SavedRecipe) => void;
   onPrintRecipe?: (recipe: SavedRecipe) => void;
   onShareRecipe?: (recipe: SavedRecipe) => void;
