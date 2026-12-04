@@ -38,6 +38,7 @@ Welcome to the central documentation hub for Bread Lab. This directory serves as
 - [Session: AGP Upgrade to 8.13.2 & Buildscript Configuration (2026-09-26)](file:///E:/Bread-Lab/docs/journal/2026-09-26_agp_upgrade_and_ide_admin.artifact.md)
 
 #### 📦 Version 2.7.0
+- [Session: Recipe Iteration Latest-Version Selection (2026-12-03)](file:///E:/Bread-Lab/docs/journal/2026-12-03_recipe_iteration_latest_version_selection.artifact.md) [CODE PUSHED; REGRESSION TESTS ADDED, NOT RUN]
 - [Session: Issue #98 Build, Dependency, and Runtime Health Audit (2026-11-29–30)](file:///E:/Bread-Lab/docs/journal/2026-11-30_issue_98_build_dependency_runtime_audit.artifact.md) [READ-ONLY AUDIT; NO DEMONSTRATED DEFECT]
 - [Session: Issue #58 Native Share Receiver and R8 Prebuild Reproducibility (2026-11-29–30)](file:///E:/Bread-Lab/docs/journal/2026-11-30_issue_58_native_share_r8_prebuild.artifact.md) [READY TO CLOSE; RELEASE AND DEVICE VALIDATION RECORDED]
 
