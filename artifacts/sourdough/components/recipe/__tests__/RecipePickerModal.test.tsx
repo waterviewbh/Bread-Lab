@@ -49,6 +49,30 @@ describe("RecipePickerModal", () => {
     expect(onSelect).toHaveBeenCalledWith(recipes[2]);
   });
 
+  it("uses explicit version labels when creation timestamps disagree", () => {
+    const v7 = recipe("v7", "Yum Food", 300, "master", "v7");
+    const v8 = recipe("v8", "Yum Food", 200, "master", "v8");
+    const legacyV6 = recipe("legacy-v6", "Yum Food", 400, "master", "v1.5");
+    const unnumberedCopy = recipe("copy", "Yum Food", 500, "master", "Copy");
+    const onSelect = jest.fn();
+
+    render(
+      <RecipePickerModal
+        visible
+        recipes={[recipes[0], v8, v7, legacyV6, unnumberedCopy]}
+        onSelect={onSelect}
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("v8 (Latest)")).toBeTruthy();
+    expect(screen.getByText("v7")).toBeTruthy();
+    expect(screen.queryByText("v6")).toBeNull();
+
+    fireEvent.press(screen.getByText("Yum Food"));
+    expect(onSelect).toHaveBeenCalledWith(v8);
+  });
+
   it("filters complete lineages by master initial", () => {
     render(<RecipePickerModal visible recipes={recipes} onSelect={jest.fn()} onClose={jest.fn()} />);
     fireEvent.press(screen.getByText("L"));
