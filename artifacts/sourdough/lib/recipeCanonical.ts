@@ -35,7 +35,7 @@ export function getDisplayVersionLabel(recipe: SavedRecipe): string | undefined 
  */
 export function sortRecipeIterationsNewestFirst(iterations: SavedRecipe[]): SavedRecipe[] {
   const getVersionNumber = (recipe: SavedRecipe): number | null => {
-    const match = getDisplayVersionLabel(recipe)?.match(/^v(\\d+)$/i);
+    const match = getDisplayVersionLabel(recipe)?.match(/^v([0-9]+)$/i);
     if (!match) return null;
     const version = Number(match[1]);
     return Number.isFinite(version) ? version : null;
