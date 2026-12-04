@@ -73,6 +73,23 @@ describe("RecipePickerModal", () => {
     expect(onSelect).toHaveBeenCalledWith(v8);
   });
 
+  it("defaults to a newly added latest version when the lineage updates", () => {
+    const v7 = recipe("v7", "Yum Food", 300, "master", "v7");
+    const v8 = recipe("v8", "Yum Food", 200, "master", "v8");
+    const onSelect = jest.fn();
+    const { rerender } = render(
+      <RecipePickerModal visible recipes={[recipes[0], v7]} onSelect={onSelect} onClose={jest.fn()} />,
+    );
+
+    rerender(
+      <RecipePickerModal visible recipes={[recipes[0], v7, v8]} onSelect={onSelect} onClose={jest.fn()} />,
+    );
+
+    expect(screen.getByText(/v8 \(Latest\)/)).toBeTruthy();
+    fireEvent.press(screen.getByText("Yum Food"));
+    expect(onSelect).toHaveBeenCalledWith(v8);
+  });
+
   it("filters complete lineages by master initial", () => {
     render(<RecipePickerModal visible recipes={recipes} onSelect={jest.fn()} onClose={jest.fn()} />);
     fireEvent.press(screen.getByText("L"));
