@@ -13,6 +13,7 @@ import { useColors } from "@/hooks/useColors";
 import { RecipeDeck } from "@/components/recipe/RecipeDeck";
 import { KeycapKey } from "@/components/recipe/KeycapKey";
 import { resolveRootMasterId } from "@/lib/recipeUtils";
+import { sortRecipeIterationsNewestFirst } from "@/lib/recipeCanonical";
 import type { SavedRecipe } from "@/lib/recipeTypes";
 import { fonts, spacing } from "@/constants/theme";
 
@@ -41,7 +42,7 @@ export function RecipePickerModal({ visible, recipes, onSelect, onClose }: Props
 
     return Array.from(groups.values()).map(group => ({
       ...group,
-      iterations: group.iterations.sort((a, b) => b.createdAt - a.createdAt),
+      iterations: sortRecipeIterationsNewestFirst(group.iterations),
     }));
   }, [recipes]);
 
