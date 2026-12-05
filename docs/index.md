@@ -38,6 +38,7 @@ Welcome to the central documentation hub for Bread Lab. This directory serves as
 - [Session: AGP Upgrade to 8.13.2 & Buildscript Configuration (2026-09-26)](file:///E:/Bread-Lab/docs/journal/2026-09-26_agp_upgrade_and_ide_admin.artifact.md)
 
 #### 📦 Version 2.7.1
+- [Session: Issue #44 Candidate Loading Resilience (2026-12-05)](file:///E:/Bread-Lab/docs/journal/2026-12-05_issue_44_candidate_loading_resilience.artifact.md) [FOCUSED TESTS PASSED; DEVICE VERIFICATION OPEN; ISSUE #44 OPEN]
 - [Session: Issue #99 Recipe Runner Open-Phase Return Cue (2026-12-05)](file:///E:/Bread-Lab/docs/journal/2026-12-05_issue_99_recipe_runner_open_phase_cue.artifact.md) [FOCUSED TESTS PASSED; DEVICE VERIFICATION OPEN]
 - [Session: Candidate Loading with Missing Native Staged-Share Bridge (2026-12-05)](file:///E:/Bread-Lab/docs/journal/2026-12-05_candidate_native_bridge_loading.artifact.md) [FOCUSED TESTS PASSED; RELEASE AND DEVICE VERIFICATION OPEN]
 - [Session: Recipe Iteration Latest-Version Selection (2026-12-03)](file:///E:/Bread-Lab/docs/journal/2026-12-03_recipe_iteration_latest_version_selection.artifact.md) [CODE PUSHED; REGRESSION TESTS ADDED, NOT RUN]
