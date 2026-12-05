@@ -89,6 +89,7 @@ import { RecipeBuilderListView } from "@/components/recipe/RecipeBuilderListView
 import { RecipeBuilderEditView } from "@/components/recipe/RecipeBuilderEditView";
 import { RecipeRunnerSetupView } from "@/components/recipe/RecipeRunnerSetupView";
 import { RecipeRunnerActiveView } from "@/components/recipe/RecipeRunnerActiveView";
+import { nextPendingPhaseDestination } from "@/components/recipe/runnerScroll";
 import { BakeSelectorTabs } from "@/components/recipe/BakeSelectorTabs";
 import { TourStep, CopilotView } from "@/components/TourStep";
 import { computeBulkFermentState } from "@/lib/bulkFermentEngine";
@@ -768,10 +769,11 @@ const saveBakeToHistory = async (b: ActiveBake) => {
     const nextPhase = phases.find((p) => !p.completedAt);
     if (nextPhase) {
       setTimeout(() => {
-        const cardY = phaseCardYOffsets.current[nextPhase.key];
-        if (cardY !== undefined) {
-          const scrollY = phasesContainerY.current + cardY - 16;
-          runnerScrollRef.current?.scrollTo({ y: Math.max(0, scrollY), animated: true });
+        const destination = nextPendingPhaseDestination(
+          phases, phaseCardYOffsets.current, phasesContainerY.current,
+        );
+        if (destination) {
+          runnerScrollRef.current?.scrollTo({ y: destination.y, animated: true });
         }
         setNextHighlightKey(nextPhase.key);
         setTimeout(() => setNextHighlightKey(null), 1600);

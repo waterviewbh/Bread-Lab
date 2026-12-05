@@ -140,12 +140,11 @@ test("Runner keeps phase order and scroll container across completion", async ()
   const scroll = scrollRef.current;
   fireEvent.press(screen.getByTestId("phase-bulk"));
   expect(onCompletePhase).toHaveBeenCalledWith("bulk");
-  view.rerender(<RunnerHarness recipes={[]} activeBake={{ ...bake, phases: phases.map((phase) => phase.key === "bulk" ? { ...phase, completedAt: 4 } : phase) }} onCompletePhase={onCompletePhase} scrollRef={scrollRef} />);
+  await view.rerender(<RunnerHarness recipes={[]} activeBake={{ ...bake, phases: phases.map((phase) => phase.key === "bulk" ? { ...phase, completedAt: 4 } : phase) }} onCompletePhase={onCompletePhase} scrollRef={scrollRef} />);
   expect(scrollRef.current).toBe(scroll);
   expect(screen.getAllByTestId(/^phase-/).map((node) => node.props.testID)).toEqual(["phase-mixing", "phase-bulk", "phase-baking"]);
   fireEvent.press(screen.getByTestId("phase-baking"));
   expect(onCompletePhase).toHaveBeenCalledWith("baking");
   await view.unmount();
 });
-
 
