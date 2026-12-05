@@ -21,7 +21,7 @@ import { ReadingHint, ACIDIFICATION_HINT, LIFTING_HINT, METABOLIC_HINT } from ".
 import { api } from "@/lib/api";
 import { computeAcidificationSeries, computeLiftingSeries } from "@/lib/analytics";
 import { loadAll as loadRecipeData, writeRecipesLocal, upsertRecipeRemote, addToRecipeTombstone, removeFromRecipeTombstone, getWorkspaceIdentity, assertWorkspaceOperationCurrent } from "@/lib/recipeStorage";
-import { storageMutex, subscribeToWorkspaceChange } from "@/lib/storageUtils";
+import { storageMutex, subscribeToWorkspaceChange, StaleWorkspaceError, WorkspaceIdentityError } from "@/lib/storageUtils";
 import { buildRecipeHtml, printHtml, shareHtmlAsPdf } from "@/lib/recipeHtml";
 import { PHASE_DEFINITIONS, PHASE_CATEGORIES, BAKE_HISTORY_KEY } from "@/lib/recipeTypes";
 import { sortRecipePhases, createEmptyPhase, resolveRootMasterId } from "@/lib/recipeUtils";
@@ -32,7 +32,7 @@ import { PhasePickerModal } from "@/components/recipe/PhasePickerModal";
 import { BakerReviewModal } from "@/components/recipe/BakerReviewModal";
 import { CandidateReviewController, CandidateReviewControllerRef } from "@/components/recipe/CandidateReviewController";
 import { PasteCandidateModal } from "@/components/recipe/PasteCandidateModal";
-import { loadCandidates, loadStoredCandidates, removeCandidate, CandidateRecord, StagedShareExtractionError, formatCandidateSharedAt } from "@/lib/candidateStorage";
+import { loadCandidates, loadStoredCandidates, removeCandidate, CandidateRecord, CandidateStorageError, StagedShareAcknowledgementError, StagedShareExtractionError, formatCandidateSharedAt } from "@/lib/candidateStorage";
 import { useShareCandidate } from "@/contexts/ShareCandidateContext";
 
 const HISTORY_KEY = "sourdough_feed_history_v1";
@@ -63,8 +63,9 @@ export function LabHub() {
 
   const reloadCandidates = useCallback(async () => {
     const requestId = ++candidateLoadId.current;
+    let identity: Awaited<ReturnType<typeof getWorkspaceIdentity>> | undefined;
     try {
-      const identity = await getWorkspaceIdentity();
+      identity = await getWorkspaceIdentity();
       let inspectionFailed = false;
       const list = await loadCandidates(identity, () => { inspectionFailed = true; });
       await assertWorkspaceOperationCurrent(identity);
@@ -75,26 +76,41 @@ export function LabHub() {
           : null);
       }
     } catch (e) {
-      if (e instanceof StagedShareExtractionError) {
+      if (requestId !== candidateLoadId.current) return;
+      console.error("[LabHub] reloadCandidates failed", e);
+      const ownershipConflict = e instanceof Error && /belongs to another workspace|owner mismatch/i.test(e.message);
+      const recoverableIngestion = e instanceof StagedShareExtractionError ||
+        e instanceof StagedShareAcknowledgementError || e instanceof CandidateStorageError;
+      if (identity && recoverableIngestion && !ownershipConflict) {
         try {
-          const saved = await loadStoredCandidates();
-          if (requestId === candidateLoadId.current) {
-            setCandidates(saved);
-            setCandidateLoadMessage("A shared recipe is saved for retry. Check your connection, then tap Retry.");
-          }
+          const saved = await loadStoredCandidates(identity);
+          await assertWorkspaceOperationCurrent(identity);
+          if (requestId !== candidateLoadId.current) return;
+          setCandidates(saved);
+          setCandidateLoadMessage(e instanceof StagedShareAcknowledgementError
+            ? "A shared recipe was saved, but its share could not be cleared. Saved Candidates are shown; tap Retry to finish."
+            : e instanceof StagedShareExtractionError
+              ? "A shared recipe remains pending. Saved Candidates are shown; check your connection, then tap Retry."
+              : "Candidate storage needs attention. Saved Candidates are shown; tap Retry to try again.");
+          return;
         } catch (readError) {
+          if (requestId !== candidateLoadId.current) return;
           console.error("[LabHub] Saved Candidates could not be read", readError);
-          if (requestId === candidateLoadId.current) {
-            setCandidates([]);
-            setCandidateLoadMessage("Saved Candidates could not be loaded. Retry after checking local storage.");
-          }
         }
-      } else {
-        console.error("[LabHub] reloadCandidates failed", e);
-        if (requestId === candidateLoadId.current) {
-          setCandidates([]);
-          setCandidateLoadMessage("Candidates could not be loaded. Tap Retry; no saved data was cleared.");
+      }
+      if (identity) {
+        try {
+          await assertWorkspaceOperationCurrent(identity);
+        } catch (workspaceError) {
+          if (workspaceError instanceof StaleWorkspaceError || workspaceError instanceof WorkspaceIdentityError) return;
+          throw workspaceError;
         }
+      }
+      if (requestId === candidateLoadId.current) {
+        setCandidates([]);
+        setCandidateLoadMessage(e instanceof CandidateStorageError
+          ? "Saved Candidates could not be loaded. Retry after checking local storage."
+          : "Candidates could not be loaded. Tap Retry; no saved data was cleared.");
       }
     }
   }, []);

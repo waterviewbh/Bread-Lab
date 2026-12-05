@@ -66,6 +66,8 @@ import {
   archiveBakeWithDiagnostics,
   addToRecipeTombstone,
   removeFromRecipeTombstone,
+  getWorkspaceIdentity,
+  assertWorkspaceOperationCurrent,
 } from "@/lib/recipeStorage";
 import {
   buildRecipeHtml,
@@ -102,7 +104,8 @@ import { TransientShareBanner } from "@/components/recipe/TransientShareBanner";
 import { BakerReviewModal } from "@/components/recipe/BakerReviewModal";
 import { CandidateReviewController, CandidateReviewControllerRef } from "@/components/recipe/CandidateReviewController";
 import { PasteCandidateModal } from "@/components/recipe/PasteCandidateModal";
-import { loadCandidates, removeCandidate, CandidateRecord, StagedShareExtractionError, formatCandidateSharedAt, getCandidatesKey } from "@/lib/candidateStorage";
+import { loadCandidates, loadStoredCandidates, removeCandidate, CandidateRecord, CandidateStorageError, StagedShareAcknowledgementError, StagedShareExtractionError, formatCandidateSharedAt, candidatesKeyForOwner } from "@/lib/candidateStorage";
+import { subscribeToWorkspaceChange, StaleWorkspaceError, WorkspaceIdentityError } from "@/lib/storageUtils";
 import { useShareCandidate } from "@/contexts/ShareCandidateContext";
 import { extractRecipeFromText, ExtractionResult } from "@/lib/recipeExtractor";
 import { fetchAndExtractRecipeFromUrl } from "@/lib/webAcquisition";
@@ -123,16 +126,22 @@ export default function RecipeScreen() {
 
   // ── Candidates State ───────────────────────────────────────────────────────
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
+  const [candidateLoadMessage, setCandidateLoadMessage] = useState<string | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<CandidateRecord | null>(null);
   const [showCandidateReviewModal, setShowCandidateReviewModal] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
   const reviewControllerRef = useRef<CandidateReviewControllerRef>(null);
   const { subscribeCandidatesChanged } = useShareCandidate();
+  const candidateLoadId = useRef(0);
 
   const reloadCandidates = useCallback(async () => {
+    const requestId = ++candidateLoadId.current;
+    let identity: Awaited<ReturnType<typeof getWorkspaceIdentity>> | undefined;
     try {
-      const key = await getCandidatesKey();
+      identity = await getWorkspaceIdentity();
+      const key = candidatesKeyForOwner(identity.owner);
       const raw = await AsyncStorage.getItem(key);
+      await assertWorkspaceOperationCurrent(identity);
       if (raw === null) {
         const initialFixture: CandidateRecord[] = [
           {
@@ -142,13 +151,53 @@ export default function RecipeScreen() {
           },
         ];
         await AsyncStorage.setItem(key, JSON.stringify(initialFixture));
+        await assertWorkspaceOperationCurrent(identity);
       }
-      const list = await loadCandidates();
+      let inspectionFailed = false;
+      const list = await loadCandidates(identity, () => { inspectionFailed = true; });
+      await assertWorkspaceOperationCurrent(identity);
+      if (requestId !== candidateLoadId.current) return;
       setCandidates(list);
+      setCandidateLoadMessage(inspectionFailed
+        ? "Shared recipes could not be checked. Saved Candidates are shown; tap Retry to check again."
+        : null);
     } catch (e) {
-      // An uncertain identity rejects here; nothing from a previous workspace stays visible.
-      if (!(e instanceof StagedShareExtractionError)) console.error("[Recipe] reloadCandidates failed", e);
-      setCandidates([]);
+      if (requestId !== candidateLoadId.current) return;
+      console.error("[Recipe] reloadCandidates failed", e);
+      const ownershipConflict = e instanceof Error && /belongs to another workspace|owner mismatch/i.test(e.message);
+      const recoverableIngestion = e instanceof StagedShareExtractionError ||
+        e instanceof StagedShareAcknowledgementError || e instanceof CandidateStorageError;
+      if (identity && recoverableIngestion && !ownershipConflict) {
+        try {
+          const saved = await loadStoredCandidates(identity);
+          await assertWorkspaceOperationCurrent(identity);
+          if (requestId !== candidateLoadId.current) return;
+          setCandidates(saved);
+          setCandidateLoadMessage(e instanceof StagedShareAcknowledgementError
+            ? "A shared recipe was saved, but its share could not be cleared. Saved Candidates are shown; tap Retry to finish."
+            : e instanceof StagedShareExtractionError
+              ? "A shared recipe remains pending. Saved Candidates are shown; check your connection, then tap Retry."
+              : "Candidate storage needs attention. Saved Candidates are shown; tap Retry to try again.");
+          return;
+        } catch (readError) {
+          if (requestId !== candidateLoadId.current) return;
+          console.error("[Recipe] Saved Candidates could not be read", readError);
+        }
+      }
+      if (identity) {
+        try {
+          await assertWorkspaceOperationCurrent(identity);
+        } catch (workspaceError) {
+          if (workspaceError instanceof StaleWorkspaceError || workspaceError instanceof WorkspaceIdentityError) return;
+          throw workspaceError;
+        }
+      }
+      if (requestId === candidateLoadId.current) {
+        setCandidates([]);
+        setCandidateLoadMessage(e instanceof CandidateStorageError
+          ? "Saved Candidates could not be loaded. Retry after checking local storage."
+          : "Candidates could not be loaded. Tap Retry; no saved data was cleared.");
+      }
     }
   }, []);
 
@@ -201,9 +250,17 @@ export default function RecipeScreen() {
     reloadCandidates();
     const unsubscribe = subscribeCandidatesChanged(reloadCandidates);
     return () => {
+      candidateLoadId.current++;
       unsubscribe();
     };
   }, [reloadCandidates, subscribeCandidatesChanged]);
+
+  useEffect(() => subscribeToWorkspaceChange(() => {
+    candidateLoadId.current++;
+    setCandidates([]);
+    setCandidateLoadMessage(null);
+    void reloadCandidates();
+  }), [reloadCandidates]);
 
   const handleSwitchBuilderSubcard = async (target: "theories" | "candidates") => {
     if (builderSubcard === target) return;
@@ -1291,7 +1348,17 @@ function textToCheckableLines(text: string, prefix: string): CheckableLine[] {
               </Pressable>
             </View>
 
-            {candidates.length === 0 ? (
+            {candidateLoadMessage ? (
+              <View style={[s.emptyCard, { borderColor: colors.border, backgroundColor: colors.card, padding: 24, alignItems: 'center', borderRadius: radius.lg, marginBottom: 12 }]} testID="candidate-pending-share">
+                <Text style={[s.emptyTitle, { color: colors.foreground, textAlign: 'center', ...typography.titleMd }]}>Candidate loading needs attention</Text>
+                <Text style={[s.emptyBody, { color: colors.mutedForeground, textAlign: 'center', marginTop: 8, ...typography.bodySm }]}>{candidateLoadMessage}</Text>
+                <Pressable onPress={reloadCandidates} testID="retry-pending-share" style={[s.reviewBtn, { marginTop: 16, paddingVertical: 8, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.primary }]}>
+                  <Text style={[s.reviewBtnText, { color: colors.primaryForeground, fontSize: 12 }]}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {candidates.length === 0 && !candidateLoadMessage ? (
               <View style={[s.emptyCard, { borderColor: colors.border, backgroundColor: colors.card, padding: 32, alignItems: 'center', borderRadius: radius.lg, marginHorizontal: 0 }]}>
                 <Feather name="check-circle" size={28} color={colors.mutedForeground} />
                 <Text selectable={true} style={[s.emptyTitle, { color: colors.foreground, marginTop: 12, ...typography.titleMd }]}>All caught up.</Text>

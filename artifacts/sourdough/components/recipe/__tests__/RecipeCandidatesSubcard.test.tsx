@@ -1,11 +1,18 @@
 import React from 'react';
+import { AppState } from 'react-native';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import RecipeScreen from '@/app/(tabs)/recipe';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DETERMINISTIC_TEST_CANDIDATE } from '@/constants/testCandidateFixture';
 import { getCandidatesKey } from '@/lib/candidateStorage';
+import { peekStagedShares } from '@/lib/stagedShareBridge';
 
 jest.setTimeout(20000);
+
+jest.mock('@/lib/stagedShareBridge', () => ({
+  peekStagedShares: jest.fn(async () => []),
+  acknowledgeStagedShares: jest.fn(async () => {}),
+}));
 
 jest.mock('expo-font', () => ({
   useFonts: () => [true],
@@ -58,6 +65,7 @@ describe('Recipe Builder Subcard Navigation & Candidates (Issue #73)', () => {
       },
     ]);
     jest.clearAllMocks();
+    (peekStagedShares as jest.Mock).mockResolvedValue([]);
   });
 
   it('1. Fresh entry to Recipe Builder defaults to Theories', async () => {
@@ -103,5 +111,24 @@ describe('Recipe Builder Subcard Navigation & Candidates (Issue #73)', () => {
       expect(screen.getByText('All caught up.')).toBeTruthy();
       expect(screen.getByText('No pending candidates awaiting review.')).toBeTruthy();
     });
+  });
+
+  it('shows saved Candidates and Retry when native inspection fails', async () => {
+    const priorState = AppState.currentState;
+    (AppState as any).currentState = 'active';
+    (peekStagedShares as jest.Mock).mockRejectedValue(new Error('Native peek unavailable'));
+    await render(<RecipeScreen />);
+    await waitFor(() => expect(screen.getByTestId('candidates-subcard-tab')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('candidates-subcard-tab'));
+
+    await waitFor(() => {
+      expect(screen.getByText('San Francisco Sourdough Test Fixture')).toBeTruthy();
+      expect(screen.getByTestId('candidate-pending-share')).toBeTruthy();
+    });
+    expect(screen.queryByText('All caught up.')).toBeNull();
+    (peekStagedShares as jest.Mock).mockResolvedValue([]);
+    fireEvent.press(screen.getByTestId('retry-pending-share'));
+    await waitFor(() => expect(screen.queryByTestId('candidate-pending-share')).toBeNull());
+    (AppState as any).currentState = priorState;
   });
 });

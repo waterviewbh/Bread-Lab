@@ -14,6 +14,7 @@ import {
   LegacyCandidateVerificationError,
   StagedShareExtractionError,
   StagedShareInspectionError,
+  StagedShareAcknowledgementError,
   LEGACY_GLOBAL_CANDIDATES_KEY,
   ANONYMOUS_CANDIDATES_KEY,
 } from "../candidateStorage";
@@ -644,7 +645,7 @@ describe("native staged shares", () => {
     const ack = require("../stagedShareBridge").acknowledgeStagedShares as jest.Mock;
     ack.mockRejectedValueOnce(new Error("Native acknowledgement interrupted"));
 
-    await expect(ingestStagedNativeShares()).rejects.toThrow(/acknowledgement interrupted/);
+    await expect(ingestStagedNativeShares()).rejects.toBeInstanceOf(StagedShareAcknowledgementError);
     expect(ids(key("acct-A"))).toEqual(["share-retry"]);
     expect(mockShares.items.map((item) => item.id)).toEqual(["share-retry"]);
 

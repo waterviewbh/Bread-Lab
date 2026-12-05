@@ -56,6 +56,14 @@ export class StagedShareInspectionError extends CandidateStorageError {
   }
 }
 
+/** Native acknowledgement failed after a Candidate was verified in storage. Staging remains retryable. */
+export class StagedShareAcknowledgementError extends Error {
+  constructor(public readonly cause: unknown) {
+    super(`Native staged-share acknowledgement failed; the saved Candidate remains available for retry. ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = "StagedShareAcknowledgementError";
+  }
+}
+
 export class StagedShareExtractionError extends CandidateStorageError {
   public readonly consumedCount: number;
   public readonly savedCount: number;
@@ -297,7 +305,13 @@ export async function ingestStagedNativeShares(context?: WorkspaceOperationConte
           });
         }
         savedCount++;
-        await acknowledgeStagedShares([item.id], ctx.owner);
+        try {
+          await acknowledgeStagedShares([item.id], ctx.owner);
+        } catch (error) {
+          if (error instanceof WorkspaceIdentityError || error instanceof StaleWorkspaceError ||
+              (error instanceof Error && /belongs to another workspace|owner mismatch/i.test(error.message))) throw error;
+          throw new StagedShareAcknowledgementError(error);
+        }
       } catch (e: any) {
         // A URL fetch can fail offline. Keep native staging for retry without raising a dev error overlay.
         if (!(e instanceof StagedShareExtractionError)) {
