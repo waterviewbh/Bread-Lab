@@ -496,6 +496,19 @@ describe("native staged shares", () => {
     expect(mockShares.items).toHaveLength(0);
   });
 
+  it("loads persisted Candidates when the native peek bridge is missing", async () => {
+    mockStore[ANONYMOUS_CANDIDATES_KEY] = JSON.stringify([cand("rustic")]);
+    const peek = require("../stagedShareBridge").peekStagedShares as jest.Mock;
+    peek.mockRejectedValueOnce(new Error("Native staged-share peek is unavailable; rebuild the Android app."));
+
+    expect((await loadCandidates()).map((item) => item.id)).toEqual(["rustic"]);
+    expect(console.error).toHaveBeenCalledWith(
+      "[candidateStorage] Native staged-share inspection unavailable; loading persisted Candidates.",
+      expect.any(Error),
+    );
+    expect(ids(ANONYMOUS_CANDIDATES_KEY)).toEqual(["rustic"]);
+  });
+
   it("shows saved Candidates while an offline URL waits in staging", async () => {
     mockStore[ANONYMOUS_CANDIDATES_KEY] = JSON.stringify([cand("rustic")]);
     mockShares.items = [{

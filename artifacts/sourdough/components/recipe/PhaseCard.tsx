@@ -92,10 +92,9 @@ export function PendingPhaseCard({
   const hasPendingInfo = visibleIngredients.length > 0 || visibleInstructions.length > 0;
 
   return (
-    <PhaseHighlight active={isNextHighlight} accentColor={colors.accent}>
+    <PhaseHighlight active={isNextHighlight} accentColor={colors.accent} onLayout={(e) => onLayout(e.nativeEvent.layout.y)}>
       <View
         style={[s.compactCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-        onLayout={(e) => onLayout(e.nativeEvent.layout.y)}
       >
         <Pressable onPress={() => hasPendingInfo && onToggleExpand()} style={s.compactRow}>
           <Ionicons name="ellipse-outline" size={18} color={colors.border} />

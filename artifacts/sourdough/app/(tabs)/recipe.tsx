@@ -764,8 +764,7 @@ const saveBakeToHistory = async (b: ActiveBake) => {
     });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-    // Auto-scroll to the next pending phase after a short delay so layout
-    // has settled (the completed card collapses, next card may shift up/down).
+    // Return to the first unfinished phase, then identify it visually.
     const nextPhase = phases.find((p) => !p.completedAt);
     if (nextPhase) {
       setTimeout(() => {
@@ -774,9 +773,8 @@ const saveBakeToHistory = async (b: ActiveBake) => {
           const scrollY = phasesContainerY.current + cardY - 16;
           runnerScrollRef.current?.scrollTo({ y: Math.max(0, scrollY), animated: true });
         }
-        // Trigger the next-card highlight glow after the scroll has landed.
         setNextHighlightKey(nextPhase.key);
-        setTimeout(() => setNextHighlightKey(null), 1200);
+        setTimeout(() => setNextHighlightKey(null), 1600);
       }, 320);
     }
   };

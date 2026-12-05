@@ -313,7 +313,14 @@ export async function loadStoredCandidates(context?: WorkspaceOperationContext):
  */
 export async function loadCandidates(context?: WorkspaceOperationContext): Promise<CandidateRecord[]> {
   const ctx = await capture(context);
-  await ingestStagedNativeShares(ctx);
+  try {
+    await ingestStagedNativeShares(ctx);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'Native staged-share peek is unavailable; rebuild the Android app.') {
+      throw error;
+    }
+    console.error('[candidateStorage] Native staged-share inspection unavailable; loading persisted Candidates.', error);
+  }
   return loadStoredCandidates(ctx);
 }
 

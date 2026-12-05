@@ -1,9 +1,8 @@
 // components/recipe/PhaseHighlight.tsx
 // ─── Animated glow wrapper for the next pending phase card ────────────────────
-// When `active` flips to true it briefly pulses an accent-coloured shadow,
-// drawing the baker's eye after the auto-scroll lands on the next phase.
+// Mark the first unfinished phase after the Runner scrolls to it.
 import React, { useEffect } from "react";
-import { Platform } from 'react-native';
+import { LayoutChangeEvent, Text } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -13,19 +12,21 @@ import Animated, {
 
 interface PhaseHighlightProps {
   children: React.ReactNode;
-  // Trigger the glow by flipping this to true; parent resets it after ~1 s.
+  // Parent resets the cue after the pulse finishes.
   active: boolean;
   accentColor: string;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }
 
-export function PhaseHighlight({ children, active, accentColor }: PhaseHighlightProps) {
-  const isWeb = Platform.OS === 'web';
-  const glow = useSharedValue(0);  useEffect(() => {
+export function PhaseHighlight({ children, active, accentColor, onLayout }: PhaseHighlightProps) {
+  const glow = useSharedValue(0);
+  useEffect(() => {
     if (active) {
-      // Quick flash in (60 ms) then slow fade out (750 ms).
       glow.value = withSequence(
-        withTiming(1, { duration: 60 }),
-        withTiming(0, { duration: 750 })
+        withTiming(1, { duration: 100 }),
+        withTiming(0, { duration: 180 }),
+        withTiming(1, { duration: 100 }),
+        withTiming(0, { duration: 850 })
       );
     }
   }, [active]);
@@ -33,9 +34,13 @@ export function PhaseHighlight({ children, active, accentColor }: PhaseHighlight
   const animStyle = useAnimatedStyle(() => ({
     borderRadius: 12,
     shadowColor: accentColor,
-    shadowOpacity: glow.value * 0.45,
-    shadowRadius: glow.value * 14,
-    elevation: Math.round(glow.value * 7),
+    shadowOpacity: glow.value * 0.8,
+    shadowRadius: glow.value * 18,
+    elevation: Math.round(glow.value * 12),
+    transform: [{ scale: 1 + glow.value * 0.02 }],
   }), [glow]);
-  return <Animated.View style={animStyle}>{children}</Animated.View>;
+  return <Animated.View onLayout={onLayout} style={animStyle}>
+    {active && <Text accessibilityRole="alert" style={{ color: accentColor, fontWeight: 'bold', marginBottom: 4 }}>OPEN PHASE — RETURN HERE</Text>}
+    {children}
+  </Animated.View>;
 }

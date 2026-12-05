@@ -29,6 +29,7 @@ import { getRecipeNameWithVersion } from "@/lib/recipeCanonical";
 import type { ActiveBake, BakePhase, BulkEstimatorState } from "@/lib/recipeTypes";
 import { fonts, spacing, radius, typography } from "@/constants/theme";
 import { BulkEstimatorSettingsModal } from "./BulkEstimatorSettingsModal";
+import { PhaseHighlight } from "./PhaseHighlight";
 
 interface Props {
   bake: ActiveBake;
@@ -319,8 +320,8 @@ export function RecipeRunnerActiveView({
               phase.key === inoculationAnchorKey ? inoculationPercent : null;
             // Active phase
             return (
+              <PhaseHighlight key={`${phase.key}-active`} active={nextHighlightKey === phase.key} accentColor={colors.accent} onLayout={(e) => { phaseCardYOffsets.current[phase.key] = e.nativeEvent.layout.y; }}>
               <ActivePhaseCard
-                key={`${phase.key}-active`}
                 phase={phase}
                 colors={colors}
                 elapsedMs={elapsed[phase.key] ?? 0}
@@ -340,11 +341,12 @@ export function RecipeRunnerActiveView({
                 onLogReading={() => onOpenReadingModal(phase.key)}
                 onComplete={() => onCompletePhase(phase.key)}
                 onShareSpec={() => onShareSpec(phase)}
-                onLayout={(y) => { if (phaseCardYOffsets?.current) phaseCardYOffsets.current[phase.key] = y; }}
+                onLayout={() => {}}
                 inoculationPercent={phaseInoculationPercent}
                 sessionChecks={sessionChecks}
                 onToggleLineCheck={onToggleLineCheck}
               />
+              </PhaseHighlight>
             );
           })}
         </View>

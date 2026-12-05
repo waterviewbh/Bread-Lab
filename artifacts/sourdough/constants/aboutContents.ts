@@ -130,6 +130,13 @@ export const HELP: HelpTab[] = [
 
 export const CHANGELOG: ChangelogVersion[] = [
     {
+      version: "v2.7.1", /* -- alpha-1 thru ; published 20261205 -- */
+      changes: [
+        { type: "Changed", content: "Fixed a broken Candidate import pathway." },
+        { type: "Changed", content: "If you complete a phase in the Recipe Runner while a previous phase is still open, the Runner will jump to that phase and it will flash to let you know." },
+      ],
+    },
+    {
       version: "v2.7.0", /* -- alpha-1 thru alpha-12; published 20261130 -- */
       changes: [
         { type: "Changed", content: "Cleaned up the formatting of the science articles. Equations are now easier to read in dark mode, and long equations wrap." },
