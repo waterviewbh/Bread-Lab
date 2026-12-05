@@ -48,6 +48,14 @@ export class LegacyCandidateVerificationError extends CandidateStorageError {
   }
 }
 
+/** A native staging read failed before any staged item was processed. */
+export class StagedShareInspectionError extends CandidateStorageError {
+  constructor(public readonly cause: unknown) {
+    super('Native staged-share inspection failed; staged shares remain pending.');
+    this.name = 'StagedShareInspectionError';
+  }
+}
+
 export class StagedShareExtractionError extends CandidateStorageError {
   public readonly consumedCount: number;
   public readonly savedCount: number;
@@ -216,7 +224,14 @@ export async function ingestStagedNativeShares(context?: WorkspaceOperationConte
     await assertWorkspaceOperationCurrent(ctx);
     await flushNativeDiagnosticLogs();
 
-    const stagedItems = await peekStagedShares(ctx.owner);
+    let stagedItems: Awaited<ReturnType<typeof peekStagedShares>>;
+    try {
+      stagedItems = await peekStagedShares(ctx.owner);
+    } catch (error) {
+      // Ownership conflicts are integrity failures, not optional bridge outages.
+      if (error instanceof Error && /belongs to another workspace|owner mismatch/i.test(error.message)) throw error;
+      throw new StagedShareInspectionError(error);
+    }
     if (stagedItems.length === 0) return;
 
     await recordShareDiagnosticLog("js_ingestion_start", {
@@ -307,19 +322,18 @@ export async function loadStoredCandidates(context?: WorkspaceOperationContext):
   });
 }
 
-/**
- * Ingests staged shares, then reads saved Candidates. Ingestion errors reject so callers can
- * show pending work; they must not interpret an extraction failure as an empty workspace.
- */
-export async function loadCandidates(context?: WorkspaceOperationContext): Promise<CandidateRecord[]> {
+/** Ingests native shares when available, then reads saved Candidates for the same workspace. */
+export async function loadCandidates(
+  context?: WorkspaceOperationContext,
+  onInspectionError?: (error: StagedShareInspectionError) => void,
+): Promise<CandidateRecord[]> {
   const ctx = await capture(context);
   try {
     await ingestStagedNativeShares(ctx);
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'Native staged-share peek is unavailable; rebuild the Android app.') {
-      throw error;
-    }
-    console.error('[candidateStorage] Native staged-share inspection unavailable; loading persisted Candidates.', error);
+    if (!(error instanceof StagedShareInspectionError)) throw error;
+    console.error('[candidateStorage] Native staged-share inspection failed; loading persisted Candidates.', error);
+    onInspectionError?.(error);
   }
   return loadStoredCandidates(ctx);
 }

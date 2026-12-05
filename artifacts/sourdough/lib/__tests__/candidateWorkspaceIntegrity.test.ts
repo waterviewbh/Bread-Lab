@@ -13,6 +13,7 @@ import {
   CandidateStorageError,
   LegacyCandidateVerificationError,
   StagedShareExtractionError,
+  StagedShareInspectionError,
   LEGACY_GLOBAL_CANDIDATES_KEY,
   ANONYMOUS_CANDIDATES_KEY,
 } from "../candidateStorage";
@@ -501,11 +502,48 @@ describe("native staged shares", () => {
     const peek = require("../stagedShareBridge").peekStagedShares as jest.Mock;
     peek.mockRejectedValueOnce(new Error("Native staged-share peek is unavailable; rebuild the Android app."));
 
-    expect((await loadCandidates()).map((item) => item.id)).toEqual(["rustic"]);
+    const onInspectionError = jest.fn();
+    expect((await loadCandidates(undefined, onInspectionError)).map((item) => item.id)).toEqual(["rustic"]);
+    expect(onInspectionError).toHaveBeenCalledWith(expect.any(StagedShareInspectionError));
     expect(console.error).toHaveBeenCalledWith(
-      "[candidateStorage] Native staged-share inspection unavailable; loading persisted Candidates.",
-      expect.any(Error),
+      "[candidateStorage] Native staged-share inspection failed; loading persisted Candidates.",
+      expect.any(StagedShareInspectionError),
     );
+    expect(ids(ANONYMOUS_CANDIDATES_KEY)).toEqual(["rustic"]);
+  });
+
+  it("loads only the captured owner's stored Candidates after a native peek error", async () => {
+    await saveAuth("acct-A", user("acct-A"));
+    mockStore[key("acct-A")] = JSON.stringify([cand("a-1"), cand("a-1")]);
+    mockStore[key("acct-B")] = JSON.stringify([cand("b-1")]);
+    const peek = require("../stagedShareBridge").peekStagedShares as jest.Mock;
+    peek.mockRejectedValueOnce(new Error("Native staging read interrupted"));
+
+    const loaded = await loadCandidates();
+    expect(loaded.map((item) => item.id)).toEqual(["a-1", "a-1"]);
+    expect(ids(key("acct-A"))).toEqual(["a-1", "a-1"]);
+    expect(ids(key("acct-B"))).toEqual(["b-1"]);
+  });
+
+  it("does not hide a staged-share ownership conflict", async () => {
+    await saveAuth("acct-A", user("acct-A"));
+    mockStore[key("acct-A")] = JSON.stringify([cand("a-1")]);
+    mockShares.items = [{ id: "foreign-share", claimedOwner: "acct-B", rawContent: "Loaf", sharedAt: 1 }];
+
+    await expect(loadCandidates()).rejects.toThrow("Staged share belongs to another workspace");
+    expect(ids(key("acct-A"))).toEqual(["a-1"]);
+    expect(mockShares.items).toHaveLength(1);
+  });
+
+  it("does not turn a stored Candidate read failure into an empty result after peek fails", async () => {
+    mockStore[ANONYMOUS_CANDIDATES_KEY] = JSON.stringify([cand("rustic")]);
+    const peek = require("../stagedShareBridge").peekStagedShares as jest.Mock;
+    peek.mockRejectedValueOnce(new Error("Native staging read interrupted"));
+    mockGetHook = (storageKey) => {
+      if (storageKey === ANONYMOUS_CANDIDATES_KEY) throw new Error("Disk read error");
+    };
+
+    await expect(loadCandidates()).rejects.toThrow("Disk read error");
     expect(ids(ANONYMOUS_CANDIDATES_KEY)).toEqual(["rustic"]);
   });
 

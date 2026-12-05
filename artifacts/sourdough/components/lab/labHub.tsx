@@ -32,7 +32,7 @@ import { PhasePickerModal } from "@/components/recipe/PhasePickerModal";
 import { BakerReviewModal } from "@/components/recipe/BakerReviewModal";
 import { CandidateReviewController, CandidateReviewControllerRef } from "@/components/recipe/CandidateReviewController";
 import { PasteCandidateModal } from "@/components/recipe/PasteCandidateModal";
-import { loadCandidates, loadStoredCandidates, removeCandidate, CandidateRecord, StagedShareExtractionError, formatCandidateSharedAt, getCandidatesKey } from "@/lib/candidateStorage";
+import { loadCandidates, loadStoredCandidates, removeCandidate, CandidateRecord, StagedShareExtractionError, formatCandidateSharedAt } from "@/lib/candidateStorage";
 import { useShareCandidate } from "@/contexts/ShareCandidateContext";
 
 const HISTORY_KEY = "sourdough_feed_history_v1";
@@ -65,19 +65,14 @@ export function LabHub() {
     const requestId = ++candidateLoadId.current;
     try {
       const identity = await getWorkspaceIdentity();
-      const key = await getCandidatesKey();
-      const raw = await AsyncStorage.getItem(key);
-      await assertWorkspaceOperationCurrent(identity);
-      if (requestId !== candidateLoadId.current) return;
-      if (raw === null) {
-        // Initial fixture or empty
-        await AsyncStorage.setItem(key, JSON.stringify([]));
-      }
-      const list = await loadCandidates();
+      let inspectionFailed = false;
+      const list = await loadCandidates(identity, () => { inspectionFailed = true; });
       await assertWorkspaceOperationCurrent(identity);
       if (requestId === candidateLoadId.current) {
         setCandidates(list);
-        setCandidateLoadMessage(null);
+        setCandidateLoadMessage(inspectionFailed
+          ? "Shared recipes could not be checked. Saved Candidates are shown; tap Retry to check again."
+          : null);
       }
     } catch (e) {
       if (e instanceof StagedShareExtractionError) {
@@ -91,14 +86,14 @@ export function LabHub() {
           console.error("[LabHub] Saved Candidates could not be read", readError);
           if (requestId === candidateLoadId.current) {
             setCandidates([]);
-            setCandidateLoadMessage(null);
+            setCandidateLoadMessage("Saved Candidates could not be loaded. Retry after checking local storage.");
           }
         }
       } else {
         console.error("[LabHub] reloadCandidates failed", e);
         if (requestId === candidateLoadId.current) {
           setCandidates([]);
-          setCandidateLoadMessage(null);
+          setCandidateLoadMessage("Candidates could not be loaded. Tap Retry; no saved data was cleared.");
         }
       }
     }
@@ -543,7 +538,7 @@ export function LabHub() {
 
                 {candidateLoadMessage ? (
                   <View style={[s.emptyCard, { borderColor: colors.border, backgroundColor: colors.card, padding: 24, alignItems: 'center', borderRadius: radius.lg, marginBottom: 12 }]} testID="candidate-pending-share">
-                    <Text style={[s.emptyTitle, { color: colors.foreground, textAlign: 'center', ...typography.titleMd }]}>Shared recipe pending</Text>
+                    <Text style={[s.emptyTitle, { color: colors.foreground, textAlign: 'center', ...typography.titleMd }]}>Candidate loading needs attention</Text>
                     <Text style={[s.emptyBody, { color: colors.mutedForeground, textAlign: 'center', marginTop: 8, ...typography.bodySm }]}>{candidateLoadMessage}</Text>
                     <Pressable onPress={reloadCandidates} testID="retry-pending-share" style={[s.reviewBtn, { marginTop: 16, paddingVertical: 8, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.primary }]}>
                       <Text style={[s.reviewBtnText, { color: colors.primaryForeground, fontSize: 12 }]}>Retry</Text>
@@ -551,7 +546,7 @@ export function LabHub() {
                   </View>
                 ) : null}
 
-                {candidates.length === 0 ? (
+                {candidates.length === 0 && !candidateLoadMessage ? (
                   <View style={[s.emptyCard, { borderColor: colors.border, backgroundColor: colors.card, padding: 32, alignItems: 'center', borderRadius: radius.lg }]}>
                     <Feather name="check-circle" size={28} color={colors.mutedForeground} />
                     <Text style={[s.emptyTitle, { color: colors.foreground, marginTop: 12, ...typography.titleMd }]}>All caught up.</Text>
