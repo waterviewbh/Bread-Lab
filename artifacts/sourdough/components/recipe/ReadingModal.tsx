@@ -20,6 +20,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { usePreferences } from "@/contexts/PreferencesContext";
 import {
   type Reading,
   type BulkFermentReading,
@@ -169,6 +170,7 @@ export function ReadingModal({
   onClose,
 }: Props) {
   const colors = useColors();
+  const { tempUnit: preferredTempUnit } = usePreferences();
   const insets = useSafeAreaInsets();
   const webTop = Platform.OS === "web" ? 67 : 0;
   // ── Generic form state ──────────────────────────────────────────────────────
@@ -181,6 +183,7 @@ export function ReadingModal({
   const [volumeMl, setVolumeMl] = useState("");
   const [doughTemp, setDoughTemp] = useState("");
   const [ambientTemp, setAmbientTemp] = useState("");
+  const [bulkPH, setBulkPH] = useState("");
   const [sensory, setSensory] = useState<Partial<BulkSensoryScores>>({});
   const [postIntervention, setPostIntervention] = useState(false);
   const resetForm = () => {
@@ -193,6 +196,7 @@ export function ReadingModal({
     setVolumeMl("");
     setDoughTemp("");
     setAmbientTemp("");
+    setBulkPH("");
     setSensory({});
     setPostIntervention(false);
   };
@@ -205,15 +209,15 @@ export function ReadingModal({
       // Bulk mode: volume_ml is required so the engine has a data point
       const ml = parseFloat(volumeMl);
       if (isNaN(ml) || ml <= 0) {
-        alert("Enter the current container volume in ml.");
+        alert("Enter the current container volume in mL.");
         return;
       }
       const reading: BulkFermentReading = {
         id: Date.now().toString(),
         // Base Reading fields — temp/pH carry dough temp so ReadingRow still renders cleanly
         temp: doughTemp,
-        tempUnit,
-        pH: "",
+        tempUnit: preferredTempUnit,
+        pH: bulkPH,
         note: "",
         volume: volumeMl,        // legacy string field kept for display consistency
         loggedAt: Date.now(),
@@ -292,69 +296,67 @@ return (
           {/* ══════════════════════════════════════════════════════════════ */}
           {isBulkPhase ? (
             <>
-              {/* Container volume — required; feeds volume_ml to the engine */}
-              <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>
-                Container Volume (ml) *
-              </Text>
-              <TextInput
-                style={[
-                  s.input,
-                  { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 },
-                ]}
-                placeholder="e.g., 1200"
-                placeholderTextColor={colors.mutedForeground}
-                value={volumeMl}
-                onChangeText={setVolumeMl}
-                keyboardType="decimal-pad"
-              />
-              {/* Dough temp + unit toggle */}
-              <Text style={[s.fieldLabel, { color: colors.mutedForeground, marginTop: 16 }]}>
-                Dough Temp
-              </Text>
-              <View style={s.tempRow}>
-                <TextInput
-                  style={[
-                    s.input,
-                    { flex: 1, backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 },
-                  ]}
-                  placeholder="e.g., 76"
-                  placeholderTextColor={colors.mutedForeground}
-                  value={doughTemp}
-                  onChangeText={setDoughTemp}
-                  keyboardType="decimal-pad"
-                />
-                <View style={[s.unitToggle, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: 10 }]}>
-                  {(["F", "C"] as const).map((u) => (
-                    <Pressable
-                      key={u}
-                      onPress={() => setTempUnit(u)}
-                      style={[
-                        s.unitBtn,
-                        { backgroundColor: tempUnit === u ? colors.primary : "transparent", borderRadius: 8 },
-                      ]}
-                    >
-                      <Text style={[s.unitBtnText, { color: tempUnit === u ? colors.primaryForeground : colors.mutedForeground }]}>
-                        °{u}
-                      </Text>
-                    </Pressable>
-                  ))}
+              <View style={s.bulkMeasurementRow}>
+                <View style={s.bulkMeasurementField}>
+                  <Text style={[s.bulkFieldLabel, { color: colors.mutedForeground }]}>
+                    Container Volume
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Container Volume, required, milliliters"
+                    style={[s.input, s.bulkInput, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 }]}
+                    placeholder="1200"
+                    placeholderTextColor={colors.mutedForeground}
+                    value={volumeMl}
+                    onChangeText={setVolumeMl}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+                <View style={s.bulkMeasurementField}>
+                  <Text style={[s.bulkFieldLabel, { color: colors.mutedForeground }]}>
+                    Dough Temp
+                  </Text>
+                  <TextInput
+                    accessibilityLabel={`Dough Temp, degrees ${preferredTempUnit}`}
+                    style={[s.input, s.bulkInput, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 }]}
+                    placeholder="76"
+                    placeholderTextColor={colors.mutedForeground}
+                    value={doughTemp}
+                    onChangeText={setDoughTemp}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+                <View style={s.bulkMeasurementField}>
+                  <Text style={[s.bulkFieldLabel, { color: colors.mutedForeground }]}>
+                    Ambient Temp
+                  </Text>
+                  <TextInput
+                    accessibilityLabel={`Ambient Temp, degrees ${preferredTempUnit}`}
+                    style={[s.input, s.bulkInput, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 }]}
+                    placeholder="72"
+                    placeholderTextColor={colors.mutedForeground}
+                    value={ambientTemp}
+                    onChangeText={setAmbientTemp}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+                <View style={s.bulkMeasurementField}>
+                  <Text style={[s.bulkFieldLabel, { color: colors.mutedForeground }]}>
+                    pH
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="pH"
+                    style={[s.input, s.bulkInput, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 }]}
+                    placeholder="5.2"
+                    placeholderTextColor={colors.mutedForeground}
+                    value={bulkPH}
+                    onChangeText={setBulkPH}
+                    keyboardType="decimal-pad"
+                  />
                 </View>
               </View>
-              {/* Ambient temp */}
-              <Text style={[s.fieldLabel, { color: colors.mutedForeground, marginTop: 16 }]}>
-                Ambient Temp
+              <Text selectable style={[s.bulkTemperatureHint, { color: colors.mutedForeground }]}>
+                Temperatures follow your global preference (°F or °C); change in Settings. Optional pH readings can also indicate fermentation progress.
               </Text>
-              <TextInput
-                style={[
-                  s.input,
-                  { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground, borderRadius: 10 },
-                ]}
-                placeholder="e.g., 72"
-                placeholderTextColor={colors.mutedForeground}
-                value={ambientTemp}
-                onChangeText={setAmbientTemp}
-                keyboardType="decimal-pad"
-              />
               {/* Sensory scores section */}
               <Text style={[s.fieldLabel, { color: colors.mutedForeground, marginTop: 20, marginBottom: 12 }]}>
                 Sensory Observations
@@ -420,22 +422,7 @@ return (
                   onChangeText={setTemp}
                   keyboardType="decimal-pad"
                 />
-                <View style={[s.unitToggle, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: 10 }]}>
-                  {(["F", "C"] as const).map((u) => (
-                    <Pressable
-                      key={u}
-                      onPress={() => setTempUnit(u)}
-                      style={[
-                        s.unitBtn,
-                        { backgroundColor: tempUnit === u ? colors.primary : "transparent", borderRadius: 8 },
-                      ]}
-                    >
-                      <Text style={[s.unitBtnText, { color: tempUnit === u ? colors.primaryForeground : colors.mutedForeground }]}>
-                        °{u}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+
               </View>
               {/* Legacy string-volume field — building_levain, cold_retarding */}
               {showVolumeField && (
@@ -536,6 +523,37 @@ const s = StyleSheet.create({
     borderWidth: 1,
     minHeight: 72,
     textAlignVertical: "top",
+  },
+  bulkMeasurementRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-end",
+  },
+  bulkMeasurementField: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+  },
+  bulkFieldLabel: {
+    ...typography.sectionLabel,
+    fontSize: 10,
+    lineHeight: 13,
+    minHeight: 26,
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  bulkInput: {
+    width: "100%",
+    minWidth: 0,
+    paddingHorizontal: 6,
+    fontSize: 14,
+  },
+  bulkTemperatureHint: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 8,
   },
   tempRow: {
     flexDirection: "row",

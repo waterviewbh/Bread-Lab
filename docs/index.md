@@ -37,6 +37,9 @@ Welcome to the central documentation hub for Bread Lab. This directory serves as
 - [Session: React 19 & RNTL v14 Testing Infrastructure Baseline (2026-09-27)](file:///E:/Bread-Lab/docs/journal/2026-09-27_react19_rntl14_testing_stack.artifact.md)
 - [Session: AGP Upgrade to 8.13.2 & Buildscript Configuration (2026-09-26)](file:///E:/Bread-Lab/docs/journal/2026-09-26_agp_upgrade_and_ide_admin.artifact.md)
 
+#### 📦 Version 2.7.2
+- [Session: Recipe Deck Title Width (2026-12-19)](file:///E:/Bread-Lab/docs/journal/2026-12-19_recipe_deck_title_width.artifact.md) [BUILDER AND PICKER DEVICE BOUNDS MATCH]
+
 #### 📦 Version 2.7.1
 - [Session: Issue #44 Candidate Loading Resilience (2026-12-05)](file:///E:/Bread-Lab/docs/journal/2026-12-05_issue_44_candidate_loading_resilience.artifact.md) [FOCUSED TESTS PASSED; DEVICE VERIFICATION OPEN; ISSUE #44 OPEN]
 - [Session: Issue #99 Recipe Runner Open-Phase Return Cue (2026-12-05)](file:///E:/Bread-Lab/docs/journal/2026-12-05_issue_99_recipe_runner_open_phase_cue.artifact.md) [FOCUSED TESTS PASSED; DEVICE VERIFICATION OPEN]
