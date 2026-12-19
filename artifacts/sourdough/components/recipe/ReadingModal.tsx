@@ -1,9 +1,9 @@
 // components/recipe/ReadingModal.tsx
 // ─── Reading log modal — generic and bulk-ferment modes ──────────────────────
 //   Generic mode (isBulkPhase = false): pH, temp, volume string, note.
-//   Bulk mode (isBulkPhase = true):  volume_ml (number), dough temp, ambient
-//   temp, sensory tap-scores, post-intervention flag. pH and note are hidden
-//   in bulk mode — they add noise and slow down the check-in.
+//   Bulk mode (isBulkPhase = true): volume_ml (number), dough temp, ambient
+//   temp, optional pH, sensory tap-scores, and post-intervention flag.
+//   Notes are hidden in bulk mode.
 import React, { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -176,7 +176,6 @@ export function ReadingModal({
   // ── Generic form state ──────────────────────────────────────────────────────
   const [pH, setPH] = useState("");
   const [temp, setTemp] = useState("");
-  const [tempUnit, setTempUnit] = useState<"F" | "C">("F");
   const [note, setNote] = useState("");
   const [volume, setVolume] = useState("");
   // ── Bulk-specific form state ────────────────────────────────────────────────
@@ -214,7 +213,7 @@ export function ReadingModal({
       }
       const reading: BulkFermentReading = {
         id: Date.now().toString(),
-        // Base Reading fields — temp/pH carry dough temp so ReadingRow still renders cleanly
+        // Base Reading fields keep dough temperature and optional pH available to reading displays
         temp: doughTemp,
         tempUnit: preferredTempUnit,
         pH: bulkPH,
@@ -240,7 +239,7 @@ export function ReadingModal({
     const reading: Reading = {
       id: Date.now().toString(),
       temp,
-      tempUnit,
+      tempUnit: preferredTempUnit,
       pH,
       note,
       volume,
@@ -408,7 +407,7 @@ return (
                 onChangeText={setPH}
                 keyboardType="decimal-pad"
               />
-              {/* Temperature + unit toggle */}
+              {/* Temperature uses the global unit preference */}
               <Text style={[s.fieldLabel, { color: colors.mutedForeground, marginTop: 16 }]}>Temperature</Text>
               <View style={s.tempRow}>
                 <TextInput
