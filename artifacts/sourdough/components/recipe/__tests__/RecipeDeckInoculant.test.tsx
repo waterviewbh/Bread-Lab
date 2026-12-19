@@ -20,6 +20,19 @@ const recipe = (id: string, ingredients: string[], parentRecipeId?: string): Sav
 });
 
 describe("RecipeDeck inoculant rendering", () => {
+  it("keeps the title at two ellipsized lines and action callbacks on a master", () => {
+    const onPrint = jest.fn();
+    const onShare = jest.fn();
+    let tree!: TestRenderer.ReactTestRenderer;
+    act(() => { tree = TestRenderer.create(<RecipeDeck master={recipe("A very long recipe name that needs two lines and then truncation", [])} iterations={[]} onSelect={jest.fn()} onPrintRecipe={onPrint} onShareRecipe={onShare} />); });
+    const title = tree.root.findAllByType(Text).find(node => node.props.children === "A very long recipe name that needs two lines and then truncation");
+    expect(title?.props.numberOfLines).toBe(2);
+    expect(title?.props.ellipsizeMode).toBe("tail");
+    act(() => { tree.root.findByProps({ testID: "print-recipe-btn" }).props.onPress({ stopPropagation: jest.fn() }); });
+    act(() => { tree.root.findByProps({ testID: "share-recipe-btn" }).props.onPress({ stopPropagation: jest.fn() }); });
+    expect(onPrint).toHaveBeenCalledTimes(1);
+    expect(onShare).toHaveBeenCalledTimes(1);
+  });
   it("shows peak starter on an untouched master above its title", () => {
     let tree!: TestRenderer.ReactTestRenderer;
     act(() => { tree = TestRenderer.create(<RecipeDeck master={recipe("NLA-Loaf-003", ["500 g flour", "375 g water", "90 g peak starter"])} iterations={[]} onSelect={jest.fn()} />); });

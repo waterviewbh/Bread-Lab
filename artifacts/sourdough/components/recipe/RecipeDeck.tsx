@@ -91,14 +91,14 @@ export function RecipeDeck({ master, iterations, onSelect, onPrintRecipe, onShar
           ]}
         >
           <View style={s.headerRow}>
-            <View style={{ flex: 1 }}>
+            <View style={s.headerContent}>
               <View style={[s.badge, { backgroundColor: colors.primary + '15' }]}>
                 <Text selectable={true} style={[s.badgeText, { color: colors.primary }]}>MASTER FORMULA · UNTOUCHED</Text>
               </View>
               <InoculantPill identity={classifyInoculant(master.phases)} dark={dark} />
-              <Text selectable={true} style={[s.title, { color: colors.foreground }]} numberOfLines={2}>{getDisplayRecipeName(master)}</Text>
+              <Text selectable={true} style={[s.title, { color: colors.foreground }]} numberOfLines={2} ellipsizeMode="tail">{getDisplayRecipeName(master)}</Text>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={s.actionRow}>
               {onPrintRecipe && (
                 <Pressable
                   onPress={(e) => { e.stopPropagation(); onPrintRecipe(activeRecipe); }}
@@ -193,16 +193,16 @@ export function RecipeDeck({ master, iterations, onSelect, onPrintRecipe, onShar
         ]}
       >
         <View style={s.headerRow}>
-          <View style={{ flex: 1 }}>
+          <View style={s.headerContent}>
             <Text selectable={true} style={[s.lineageChip, { color: colors.mutedForeground }]}>
               {isMasterActive ? 'MASTER BASELINE' : 'ITERATION'} · {iterations.length} {iterations.length === 1 ? 'Iteration' : 'Iterations'}
             </Text>
             <InoculantPill identity={classifyInoculant(activeRecipe.phases)} dark={dark} />
-            <Text selectable={true} style={[s.title, { color: colors.foreground }]} numberOfLines={2}>
+            <Text selectable={true} style={[s.title, { color: colors.foreground }]} numberOfLines={2} ellipsizeMode="tail">
               {cleanTitle(getDisplayRecipeName(activeRecipe))}
             </Text>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={s.actionRow}>
             {onPrintRecipe && (
               <Pressable
                 onPress={(e) => { e.stopPropagation(); onPrintRecipe(activeRecipe); }}
@@ -326,12 +326,22 @@ const s = StyleSheet.create({
     elevation: 2,
   },
   headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    position: 'relative',
     marginBottom: 12,
   },
+  headerContent: {
+    width: '100%',
+  },
+  actionRow: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   lineageChip: {
+    paddingRight: 100,
     fontFamily: fonts.sansSemiBold,
     fontSize: 10,
     letterSpacing: 1,
@@ -345,6 +355,7 @@ const s = StyleSheet.create({
   },
   badge: {
     alignSelf: 'flex-start',
+    marginRight: 100,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: radius.sm,
