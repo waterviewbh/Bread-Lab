@@ -130,7 +130,7 @@ export const HELP: HelpTab[] = [
 
 export const CHANGELOG: ChangelogVersion[] = [
     {
-      version: "v2.7.2", /* -- alpha-1 thru ; published 202612XX -- */
+      version: "v2.7.2", /* -- alpha-1 thru alpha-4; published 20261219 -- */
       changes: [
         { type: "Changed", content: "Recipe Builder and Recipe Picker now give recipe titles the same full card width while keeping names to two lines." },
         { type: "Changed", content: "Bulk Check-In now presents four compact measurements, follows your global temperature preference, and records optional pH readings in the bulk table." },
