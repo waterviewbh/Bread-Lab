@@ -1027,6 +1027,20 @@ export async function completeBakePhaseHandoff(
   const now = Date.now();
   const phases = bake.phases.map(phase => phase.key === phaseKey ? { ...phase, completedAt: phase.completedAt ?? now } : phase);
   const handedOff = phases.length > 0 && phases.every(phase => !!phase.completedAt);
+  if (handedOff) {
+    const { owner } = await getWorkspaceIdentity();
+    const raw = await AsyncStorage.getItem(getOwnerStorageKey(BAKE_HISTORY_KEY, owner));
+    const history: BakeHistoryItem[] = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(history)) throw new Error("History bake storage is not a list.");
+    const prior = history.find(item => item?.id === bake.id);
+    if (prior) {
+      if (prior.userId !== owner || prior.recipeId !== bake.recipeId || prior.startedAt !== bake.startedAt) {
+        throw new Error("Existing History bake conflicts with the completed active bake.");
+      }
+      await archiveBakeWithDiagnostics(prior, callbacks);
+      return { bake: prior, handedOff: true };
+    }
+  }
   const completed: ActiveBake = {
     ...bake, phases, status: handedOff ? 'completed' : 'active',
     completedAt: handedOff ? (bake.completedAt ?? now) : undefined,
@@ -1059,9 +1073,17 @@ export async function archiveBakeWithDiagnostics(
   await storageMutex.run(async () => {
     await assertWorkspaceOperationCurrent(context);
     const stored = await AsyncStorage.getItem(bakeHistoryKey);
-    const existing = safeParse<BakeHistoryItem[]>(stored, [], Array.isArray);
-    const prior = existing.find(item => item.id === bake.id);
+    const existing: BakeHistoryItem[] = stored === null ? [] : JSON.parse(stored);
+    if (!Array.isArray(existing)) throw new Error("History bake storage is not a list.");
+    const matching = existing.filter(item => item?.id === bake.id);
+    if (matching.length > 1) throw new Error("Duplicate History records prevent bake handoff.");
+    const prior = matching[0];
     if (prior && prior.userId !== owner) throw new Error("History bake owner does not match the current workspace.");
+    if (prior && (prior.status !== 'completed' || prior.recipeId !== bake.recipeId ||
+        prior.startedAt !== bake.startedAt || prior.completedAt !== bake.completedAt ||
+        JSON.stringify(prior.phases) !== JSON.stringify(bake.phases))) {
+      throw new Error("Existing History bake conflicts with the completed active bake.");
+    }
     historyItem = prior ?? {
       ...bake,
       userId: owner,
@@ -1071,6 +1093,12 @@ export async function archiveBakeWithDiagnostics(
     };
     if (!prior) {
       await AsyncStorage.setItem(bakeHistoryKey, JSON.stringify([historyItem, ...existing].slice(0, 500)));
+    }
+    const verifiedRaw = await AsyncStorage.getItem(bakeHistoryKey);
+    const verified: BakeHistoryItem[] = verifiedRaw === null ? [] : JSON.parse(verifiedRaw);
+    if (!Array.isArray(verified) || verified.filter(item => item?.id === bake.id).length !== 1 ||
+        JSON.stringify(verified.find(item => item?.id === bake.id)) !== JSON.stringify(historyItem)) {
+      throw new Error("Completed bake History handoff could not be verified.");
     }
     const activeRaw = await AsyncStorage.getItem(bakeKey);
     const active = safeParse<ActiveBake[]>(activeRaw, [], Array.isArray);

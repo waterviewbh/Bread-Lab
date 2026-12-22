@@ -172,8 +172,31 @@ describe("Issue #69 — Bake Reset vs History Archival Suite", () => {
     expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)[0]).toMatchObject({
       id: bake.id, reviewStatus: "awaiting_review", status: "completed",
     });
-    await archiveBakeWithDiagnostics(result.bake, callbacks);
+    const retry = await completeBakePhaseHandoff(bake, "baking", callbacks);
+    expect(retry.bake.completedAt).toBe(result.bake.completedAt);
     expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)).toHaveLength(1);
+  });
+
+
+  it.each([false, true])("keeps the active bake when History readback fails (existing=%s)", async (existing) => {
+    const bake: ActiveBake = {
+      id: "verify-handoff", userId: "anonymous", recipeId: "recipe", recipeName: "Loaf",
+      startedAt: 1, completedAt: 2, status: "completed", notes: "retain",
+      phases: [{ key: "baking", name: "Baking", startedAt: 1, completedAt: 2, ingredients: [], instructions: [], readings: [] }],
+    };
+    const activeKey = getOwnerStorageKey(BAKE_KEY, "anonymous");
+    const historyKey = getOwnerStorageKey(BAKE_HISTORY_KEY, "anonymous");
+    await AsyncStorage.setItem(activeKey, JSON.stringify([bake]));
+    if (existing) await AsyncStorage.setItem(historyKey, JSON.stringify([{ ...bake, savedAt: 3, reviewStatus: "awaiting_review" }]));
+    let historyReads = 0;
+    jest.spyOn(AsyncStorage, "getItem").mockImplementation(async key => {
+      if (key === historyKey && ++historyReads === 2) return null;
+      return mockStore[key] ?? null;
+    });
+    await expect(archiveBakeWithDiagnostics(bake, {
+      reportSyncStart: jest.fn(), reportSyncSuccess: jest.fn(), reportSyncFailure: jest.fn(),
+    })).rejects.toThrow(/could not be verified/);
+    expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([bake]);
   });
 
 });
