@@ -6,17 +6,15 @@ import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts, spacing, radius, typography } from "@/constants/theme";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { BAKE_HISTORY_KEY, BakeHistoryItem, SavedRecipe, DefectSlug } from "@/lib/recipeTypes";
+import { BakeHistoryItem, SavedRecipe, DefectSlug } from "@/lib/recipeTypes";
 import { DEFECT_LIBRARY, generateDiagnosticSummary, DiagnosticPayload, GlossaryCategory } from "@/lib/diagnosticLogic";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
-import { writeRecipesLocal, archiveIntermediateIterations, loadAll, updateBakeOutcomeInHistory, upsertRecipeRemote, getWorkspaceIdentity } from "@/lib/recipeStorage";
+import { writeRecipesLocal, archiveIntermediateIterations, loadAll, updateBakeOutcomeInHistory, upsertRecipeRemote, loadReviewHistory, loadBakeForReview } from "@/lib/recipeStorage";
 import { api } from "@/lib/api";
 import { getDeviceId } from "@/lib/deviceId";
 import { getStoredToken } from "@/lib/auth";
 import { resolveRootMasterId } from "@/lib/recipeUtils";
-import { getOwnerStorageKey } from "@/lib/storageUtils";
 import { randomUUID } from "expo-crypto";
 
 const CATEGORY_ORDER: GlossaryCategory[] = ['crumb', 'shape', 'crust', 'volume'];
@@ -41,73 +39,13 @@ export function DiagnosticSection({ bakeId }: { bakeId?: string }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      const { owner } = await getWorkspaceIdentity();
-      const [historyRaw, flatHistoryRaw] = await Promise.all([
-        AsyncStorage.getItem(getOwnerStorageKey(BAKE_HISTORY_KEY, owner)),
-        AsyncStorage.getItem(BAKE_HISTORY_KEY),
-      ]);
+      const combined = await loadReviewHistory();
       setLoadError(null);
-      const combined: BakeHistoryItem[] = [];
-
-      const sourcesToRead = [
-        { raw: historyRaw, source: "owner_history", storageKey: getOwnerStorageKey(BAKE_HISTORY_KEY, owner) },
-        { raw: flatHistoryRaw, source: "flat_history", storageKey: BAKE_HISTORY_KEY },
-      ];
-
-      for (const item of sourcesToRead) {
-        if (!item.raw) continue;
-        const parsed = JSON.parse(item.raw);
-        if (Array.isArray(parsed)) {
-          for (const bake of parsed as BakeHistoryItem[]) {
-            if (bake?.id) {
-              const notesPresent = typeof bake.notes === "string" && bake.notes.length > 0;
-              console.log("[BAKE_NOTES_TRACE]", {
-                stage: "DIAGNOSTIC_READ",
-                source: item.source,
-                storageKey: item.storageKey,
-                bakeId: bake.id,
-                owner: bake.userId,
-                notesPresent,
-                notesLength: bake.notes?.length ?? 0,
-                status: (bake as any).status,
-              });
-              if (bake.userId === owner) {
-                const existingIndex = combined.findIndex(h => h.id === bake.id);
-                if (existingIndex === -1) {
-                  console.log("[BAKE_NOTES_TRACE]", {
-                    stage: "DIAGNOSTIC_MERGE",
-                    bakeId: bake.id,
-                    source: item.source,
-                    duplicate: false,
-                    incomingNotesPresent: notesPresent,
-                    winner: item.source,
-                  });
-                  combined.push(bake);
-                } else {
-                  const existing = combined[existingIndex];
-                  const existingNotesPresent = typeof existing.notes === "string" && existing.notes.length > 0;
-                  console.log("[BAKE_NOTES_TRACE]", {
-                    stage: "DIAGNOSTIC_MERGE",
-                    bakeId: bake.id,
-                    source: item.source,
-                    duplicate: true,
-                    incomingNotesPresent: notesPresent,
-                    existingSource: "previously_merged",
-                    existingNotesPresent,
-                    winner: "existing_retained",
-                  });
-                }
-              }
-            }
-          }
-        }
-      }
-
       setHistory(combined);
 
       // 1. Try to find the specific bake requested via params
       if (bakeId) {
-        const found = combined.find(b => b.id === bakeId);
+        const found = await loadBakeForReview(bakeId).catch(() => null);
         if (found) {
           console.log("[BAKE_NOTES_TRACE]", {
             stage: "DIAGNOSTIC_SELECT",

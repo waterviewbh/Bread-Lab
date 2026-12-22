@@ -45,6 +45,18 @@ describe("Diagnostic review persistence", () => {
     expect(flat.filter((b: any) => !b.outcome?.overallScore)).toHaveLength(0);
   });
 
+  it("marks the existing pending History record reviewed after a verified save", async () => {
+    const historyKey = getOwnerStorageKey(APP_STORAGE_KEYS.BAKE_HISTORY, owner);
+    await AsyncStorage.setItem(historyKey, JSON.stringify([{ ...bake, reviewStatus: "awaiting_review" }]));
+    jest.spyOn(api.history.bakes, "list").mockResolvedValue([{ ...bake, deviceId: "original-device", yield_value: 1 } as any]);
+    jest.spyOn(api.history.bakes, "upsert").mockImplementation(async (body: any) => body);
+    await updateBakeOutcomeInHistory(bakeId, outcome);
+    const history = JSON.parse((await AsyncStorage.getItem(historyKey))!);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ id: bakeId, reviewStatus: "reviewed", outcome, notes: bake.notes });
+    expect(history[0].phases).toEqual(bake.phases);
+  });
+
   it("rejects an unknown bake without a cloud write", async () => {
     const upsert = jest.spyOn(api.history.bakes, "upsert");
     await expect(updateBakeOutcomeInHistory("unknown", outcome)).rejects.toThrow(/not found/);

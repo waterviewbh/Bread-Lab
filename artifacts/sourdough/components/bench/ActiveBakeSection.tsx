@@ -30,7 +30,7 @@ import {
   loadAll as loadData,
   writeBakeLocal,
   upsertBakeRemote,
-  archiveBakeWithDiagnostics,
+  completeBakePhaseHandoff,
   writeBakesLocal,
 } from "@/lib/recipeStorage";
 import { sortRecipePhases } from "@/lib/recipeUtils";
@@ -301,21 +301,20 @@ export function ActiveBakeSection() {
     setRecentlyCompletedKey(key);
     setTimeout(() => setRecentlyCompletedKey(null), 800);
 
-    await writeBakeLocal(updatedBake);
-    if (isLastPhase) {
-      try {
-        await archiveBakeWithDiagnostics(updatedBake, { reportSyncStart, reportSyncSuccess, reportSyncFailure });
-        const remaining = bakes.filter(b => b.id !== updatedBake.id);
+    try {
+      const result = await completeBakePhaseHandoff(bake, key, { reportSyncStart, reportSyncSuccess, reportSyncFailure });
+      if (result.handedOff) {
+        const remaining = bakes.filter(item => item.id !== result.bake.id);
         setBakes(remaining);
         setActiveBakeId(remaining[0]?.id ?? null);
-      } catch (error) {
-        setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
-        Alert.alert("Archive failed", "Your completed bake is still on the Bench. Please retry completion.");
-        return;
+      } else {
+        setBakes(bakes.map(item => item.id === result.bake.id ? result.bake : item));
+        upsertBakeRemote(result.bake).catch(() => {});
       }
-    } else {
-      setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
-      upsertBakeRemote(updatedBake).catch(() => {});
+    } catch (error) {
+      setBakes(bakes);
+      Alert.alert("Archive failed", "Your bake is still on the Bench. Please retry completion.");
+      return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 

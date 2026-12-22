@@ -7,6 +7,7 @@ import { hasPendingMigration, migrateLocalDataToAccount } from "@/lib/migrate";
 import { useMigrationToast } from "@/contexts/MigrationToastContext";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
+import { bakeReviewRoute } from "@/lib/bakeReview";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
@@ -896,7 +897,7 @@ export function HistorySection() {
                 <Pressable
                   onPress={() => {
                     setSelectedBakeDetail(null);
-                    router.push({ pathname: "/log", params: { section: "diagnostic", bakeId: selectedBakeDetail.id } });
+                    router.push(bakeReviewRoute(selectedBakeDetail.id));
                   }}
                   style={[styles.reviewAction, { backgroundColor: colors.primary, borderColor: colors.primary }]}
                 >

@@ -64,6 +64,7 @@ import {
   upsertBakeRemote,
   upsertRecipeRemote,
   archiveBakeWithDiagnostics,
+  completeBakePhaseHandoff,
   addToRecipeTombstone,
   removeFromRecipeTombstone,
   getWorkspaceIdentity,
@@ -290,6 +291,7 @@ export default function RecipeScreen() {
   const [recipes, setRecipes] = useState<SavedRecipe[]>([]);
   const [bakes, setBakes] = useState<ActiveBake[]>([]);
   const [activeBakeId, setActiveBakeId] = useState<string | null>(null);
+  const [completedPresentation, setCompletedPresentation] = useState<ActiveBake | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
 
@@ -379,7 +381,7 @@ export default function RecipeScreen() {
   const [showAuthModal, setShowAuthModal] = useState(false);
 
 // Derived current bake
-const bake = useMemo(() => bakes.find(b => b.id === activeBakeId) || null, [bakes, activeBakeId]);
+const bake = useMemo(() => bakes.find(b => b.id === activeBakeId) || completedPresentation, [bakes, activeBakeId, completedPresentation]);
 
 // Timer for both slots
 const elapsed1 = useActiveBakeTimer(bakes[0] || null);
@@ -740,6 +742,7 @@ const saveBakeToHistory = async (b: ActiveBake) => {
     }
 
     await persistBakes(nextBakes);
+    setCompletedPresentation(null);
     setActiveBakeId(newBake.id);
     setSelectedRecipe(null);
     setSection("runner");
@@ -758,6 +761,7 @@ const saveBakeToHistory = async (b: ActiveBake) => {
           onPress: async () => {
             const nextBakes = bakes.filter(b => b.id !== activeBakeId);
             await persistBakes(nextBakes);
+            setCompletedPresentation(null);
 
             if (nextBakes.length > 0) {
               setActiveBakeId(nextBakes[0].id);
@@ -809,12 +813,21 @@ const saveBakeToHistory = async (b: ActiveBake) => {
     setTimeout(() => setRecentlyCompletedKey(null), 800);
 
     const isLastPhase = phases.every(p => !!p.completedAt);
-    await persistBake({
-      ...bake,
-      phases,
-      status: isLastPhase ? 'completed' : 'active',
-      completedAt: isLastPhase ? Date.now() : undefined
-    });
+    try {
+      const result = await completeBakePhaseHandoff(bake, key, { reportSyncStart, reportSyncSuccess, reportSyncFailure });
+      if (result.handedOff) {
+        const remaining = bakes.filter(item => item.id !== result.bake.id);
+        setBakes(remaining);
+        setActiveBakeId(remaining[0]?.id ?? null);
+        setCompletedPresentation(result.bake);
+      } else {
+        setBakes(bakes.map(item => item.id === result.bake.id ? result.bake : item));
+        upsertBakeRemote(result.bake).catch(() => {});
+      }
+    } catch (error) {
+      Alert.alert("Completion not saved", "Your bake is still available. Retry completing the final phase.");
+      return;
+    }
     setExpandedRecipeInfo((prev) => {
       const next = new Set(prev);
       next.delete(key);

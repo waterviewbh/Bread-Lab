@@ -269,6 +269,8 @@ export interface BakeHistoryItem extends Omit<ActiveBake, 'status'> {
   /** Original local archival time; review never changes it. Legacy records lacking completedAt use this for display. */
   savedAt: number;
   status: 'completed' | 'post_mortem';
+  /** Review state is explicit for new records; legacy records infer it from outcome. */
+  reviewStatus?: 'awaiting_review' | 'reviewed';
 }
 
 /** Completion controls History placement; savedAt is the legacy fallback only. */

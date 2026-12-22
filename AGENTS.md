@@ -1,5 +1,11 @@
 # Bread Lab Agent Operating Instructions
 
+## Agent names
+
+- Gemini in Android Studio is JA ("Jay"), the Junior Assistant.
+- Codex in Android Studio is Cody.
+- Quinn is the reviewing agent in ChatGPT; waterviewlabs is the user.
+
 ## Mission
 
 Operate as one integrated coding agent responsible for investigation, architectural analysis, implementation, testing, and verification. Complete the authorized work within the assignment; do not require a separate investigator/implementer handoff or produce an investigation-only report when implementation is authorized.

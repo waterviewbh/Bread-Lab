@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { bakeReviewRoute } from "@/lib/bakeReview";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import AffiliateCarousel from "@/components/AffiliateCarousel";
 import { Feather, Ionicons } from "@expo/vector-icons";
@@ -367,7 +368,7 @@ export function RecipeRunnerActiveView({
               <Pressable
                 onPress={() => {
                   console.log("[RecipeRunnerActiveView] Completion Review & Log pressed");
-                  router.push({ pathname: "/log", params: { section: "diagnostic", bakeId: bake.id } });
+                  router.push(bakeReviewRoute(bake.id));
                 }}
                 style={({ pressed }) => [
                   s.printBakeBtn,

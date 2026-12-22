@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@/lib/api";
-import { archiveBakeWithDiagnostics } from "@/lib/recipeStorage";
+import { archiveBakeWithDiagnostics, loadAll, completeBakePhaseHandoff, upsertBakeRemote } from "@/lib/recipeStorage";
 import { BAKE_HISTORY_KEY, BAKE_KEY, ActiveBake } from "@/lib/recipeTypes";
 import { getOwnerStorageKey } from "@/lib/storageUtils";
 
@@ -55,6 +55,7 @@ describe("Issue #69 — Bake Reset vs History Archival Suite", () => {
     expect(parsed.length).toBe(1);
     expect(parsed[0].id).toBe("bake-123");
     expect(parsed[0].status).toBe("completed");
+    expect(parsed[0].reviewStatus).toBe("awaiting_review");
   });
 
   it("retries a remote failure with the same History identity and timestamps", async () => {
@@ -116,4 +117,63 @@ describe("Issue #69 — Bake Reset vs History Archival Suite", () => {
     expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([bake]);
     expect(await AsyncStorage.getItem(historyKey)).toBeNull();
   });
+  it("does not recover a remote active bake over an explicitly empty local slot", async () => {
+    jest.spyOn(require("@/lib/auth"), "getStoredToken").mockResolvedValue("account-a");
+    jest.spyOn(require("@/lib/deviceId"), "getDeviceId").mockResolvedValue("device-a");
+    jest.spyOn(api.recipes, "list").mockResolvedValue([]);
+    const active = jest.spyOn(api.history.bakes, "active").mockResolvedValue(null);
+    await AsyncStorage.setItem(getOwnerStorageKey(BAKE_KEY, "account-a"), "[]");
+    expect((await loadAll()).bakes).toEqual([]);
+    expect(active).not.toHaveBeenCalled();
+  });
+
+  it("recovers remote work only when the local active key is absent", async () => {
+    jest.spyOn(require("@/lib/auth"), "getStoredToken").mockResolvedValue("account-a");
+    jest.spyOn(require("@/lib/deviceId"), "getDeviceId").mockResolvedValue("device-a");
+    jest.spyOn(api.recipes, "list").mockResolvedValue([]);
+    const active = jest.spyOn(api.history.bakes, "active").mockResolvedValue({
+      id: "remote-bake", userId: "account-a", deviceId: "device-a",
+      recipeId: "recipe", recipeName: "Loaf", startedAt: 1,
+      phases: [{ key: "baking", name: "Baking", startedAt: 1, ingredients: [], instructions: [] }],
+    } as any);
+    expect((await loadAll()).bakes.map(b => b.id)).toEqual(["remote-bake"]);
+    expect(active).toHaveBeenCalled();
+  });
+
+  it("does not send a stale active write after a local History handoff", async () => {
+    jest.spyOn(require("@/lib/auth"), "getStoredToken").mockResolvedValue("account-a");
+    const bake: ActiveBake = {
+      id: "finished", userId: "account-a", recipeId: "recipe", recipeName: "Loaf",
+      startedAt: 1, completedAt: 2, status: "completed",
+      phases: [{ key: "baking", name: "Baking", startedAt: 1, completedAt: 2, ingredients: [], instructions: [], readings: [] }],
+    };
+    await AsyncStorage.setItem(getOwnerStorageKey(BAKE_HISTORY_KEY, "account-a"), JSON.stringify([{ ...bake, savedAt: 3 }]));
+    const upsert = jest.spyOn(api.history.bakes, "upsert");
+    await upsertBakeRemote(bake);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+
+
+  it("hands off a final phase locally while offline and remains idempotent", async () => {
+    const bake: ActiveBake = {
+      id: "phase-handoff", userId: "anonymous", recipeId: "recipe", recipeName: "Loaf",
+      startedAt: 1, status: "active",
+      phases: [{ key: "baking", name: "Baking", startedAt: 1, ingredients: [], instructions: [], readings: [] }],
+    };
+    const activeKey = getOwnerStorageKey(BAKE_KEY, "anonymous");
+    const historyKey = getOwnerStorageKey(BAKE_HISTORY_KEY, "anonymous");
+    await AsyncStorage.setItem(activeKey, JSON.stringify([bake]));
+    jest.spyOn(api.history.bakes, "upsert").mockRejectedValue(new Error("offline"));
+    const callbacks = { reportSyncStart: jest.fn(), reportSyncSuccess: jest.fn(), reportSyncFailure: jest.fn() };
+    const result = await completeBakePhaseHandoff(bake, "baking", callbacks);
+    expect(result.handedOff).toBe(true);
+    expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([]);
+    expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)[0]).toMatchObject({
+      id: bake.id, reviewStatus: "awaiting_review", status: "completed",
+    });
+    await archiveBakeWithDiagnostics(result.bake, callbacks);
+    expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)).toHaveLength(1);
+  });
+
 });

@@ -635,7 +635,7 @@ export async function loadAll(): Promise<{
       return b;
     });
 
-    localBakesFound = bakes.length > 0;
+    localBakesFound = bakeStr !== null;
   } catch (e: any) {
     if (e?.message?.includes("Workspace") || e?.message?.includes("Owner resolution")) throw e;
     console.error("[recipeStorage] loadAll local failed", e);
@@ -717,7 +717,10 @@ export async function loadAll(): Promise<{
 
     // A legacy remote row created when the runner was merely opened is not active work.
     // Only restore a phase-started bake whose remote owner matches this account.
-    if (!localBakesFound && activeBake && typeof token === "string" && activeBake.userId === token &&
+    const archivedRaw = await AsyncStorage.getItem(bakeHistoryKey);
+    const archivedIds = new Set(safeParse<BakeHistoryItem[]>(archivedRaw, [], Array.isArray).map(item => item.id));
+    if (!localBakesFound && activeBake && !archivedIds.has(activeBake.id) &&
+        typeof token === "string" && activeBake.userId === token &&
         activeBake.deviceId === deviceId && Array.isArray(activeBake.phases) &&
         activeBake.phases.some((p) => !!p.startedAt)) {
       const apiBake: ActiveBake = {
@@ -937,6 +940,9 @@ export function upsertBakeRemote(bake: ActiveBake): Promise<void> {
     if (bake.userId !== context.owner) {
       throw new StaleWorkspaceError("Active Bake owner changed before remote persistence");
     }
+    const historyRaw = await AsyncStorage.getItem(getOwnerStorageKey(BAKE_HISTORY_KEY, context.owner));
+    const archived = safeParse<BakeHistoryItem[]>(historyRaw, [], Array.isArray);
+    if (archived.some(item => item.id === bake.id)) return;
     const deviceId = await getDeviceId();
     await assertWorkspaceOperationCurrent(context);
     console.log("[BAKE_NOTES_TRACE]", {
@@ -1011,6 +1017,25 @@ export function upsertRecipeRemote(recipe: SavedRecipe): Promise<void> {
     .then(() => undefined);
 }
 
+/** Complete a phase and hand the final bake to History before releasing its active slot. */
+export async function completeBakePhaseHandoff(
+  bake: ActiveBake,
+  phaseKey: string,
+  callbacks: { reportSyncStart: () => void; reportSyncSuccess: () => void; reportSyncFailure: () => void }
+): Promise<{ bake: ActiveBake; handedOff: boolean }> {
+  if (!bake.phases.some(phase => phase.key === phaseKey)) throw new Error(`Bake phase ${phaseKey} was not found.`);
+  const now = Date.now();
+  const phases = bake.phases.map(phase => phase.key === phaseKey ? { ...phase, completedAt: phase.completedAt ?? now } : phase);
+  const handedOff = phases.length > 0 && phases.every(phase => !!phase.completedAt);
+  const completed: ActiveBake = {
+    ...bake, phases, status: handedOff ? 'completed' : 'active',
+    completedAt: handedOff ? (bake.completedAt ?? now) : undefined,
+  };
+  if (handedOff) await archiveBakeWithDiagnostics(completed, callbacks);
+  else await writeBakeLocal(completed);
+  return { bake: completed, handedOff };
+}
+
 export async function archiveBakeWithDiagnostics(
   bake: ActiveBake,
   callbacks: {
@@ -1042,6 +1067,7 @@ export async function archiveBakeWithDiagnostics(
       userId: owner,
       savedAt: Date.now(),
       status: 'completed',
+      reviewStatus: 'awaiting_review',
     };
     if (!prior) {
       await AsyncStorage.setItem(bakeHistoryKey, JSON.stringify([historyItem, ...existing].slice(0, 500)));
@@ -1131,6 +1157,28 @@ export async function archiveIntermediateIterations(masterId: string): Promise<v
   });
 }
 
+/** Canonical review candidates, independent of which screen opened Diagnostic. */
+export async function loadReviewHistory(): Promise<BakeHistoryItem[]> {
+  const { owner } = await getWorkspaceIdentity();
+  const [scopedRaw, flatRaw] = await Promise.all([
+    AsyncStorage.getItem(getOwnerStorageKey(BAKE_HISTORY_KEY, owner)),
+    AsyncStorage.getItem(BAKE_HISTORY_KEY),
+  ]);
+  const scoped = safeParse<BakeHistoryItem[]>(scopedRaw, [], Array.isArray);
+  const flat = safeParse<BakeHistoryItem[]>(flatRaw, [], Array.isArray);
+  const result = new Map<string, BakeHistoryItem>();
+  for (const item of [...flat, ...scoped]) {
+    if (item?.id && item.userId === owner) result.set(item.id, item);
+  }
+  return [...result.values()];
+}
+
+export async function loadBakeForReview(bakeId: string): Promise<BakeHistoryItem> {
+  const bake = (await loadReviewHistory()).find(item => item.id === bakeId);
+  if (!bake) throw new Error(`Bake ${bakeId} is unavailable in this workspace.`);
+  return bake;
+}
+
 export async function updateBakeOutcomeInHistory(
     bakeId: string,
     outcome: BakeOutcome
@@ -1207,7 +1255,7 @@ export async function updateBakeOutcomeInHistory(
                 throw new Error("Active bake owner does not match the current workspace.");
             }
 
-            const updatedBake: ActiveBake = { ...candidate, outcome };
+            const updatedBake: BakeHistoryItem = { ...candidate, outcome, reviewStatus: 'reviewed' } as BakeHistoryItem;
             const deviceId = await getDeviceId();
             if (owner !== "anonymous") {
                 const remote = (await api.history.bakes.list(deviceId, owner)).find(b => b.id === bakeId);
