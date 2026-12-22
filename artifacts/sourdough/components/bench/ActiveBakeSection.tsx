@@ -51,6 +51,7 @@ export function ActiveBakeSection() {
   const [recipes, setRecipes] = useState<SavedRecipe[]>([]);
   const [bakes, setBakes] = useState<ActiveBake[]>([]);
   const [activeBakeId, setActiveBakeId] = useState<string | null>(null);
+  const [completedPresentation, setCompletedPresentation] = useState<ActiveBake | null>(null);
   const [phaseStartVolumes, setPhaseStartVolumes] = useState<Record<string, string>>({});
   const [phaseTargetTemps, setPhaseTargetTemps] = useState<Record<string, string>>({});
   const [isLoaded, setIsLoaded] = useState(false);
@@ -79,7 +80,7 @@ export function ActiveBakeSection() {
   const phasesContainerY = useRef(0);
 
   // --- Derived Values ---
-  const bake = useMemo(() => bakes.find(b => b.id === activeBakeId) || null, [bakes, activeBakeId]);
+  const bake = useMemo(() => completedPresentation || bakes.find(b => b.id === activeBakeId) || null, [completedPresentation, bakes, activeBakeId]);
   const activePhase = bake?.phases.find((p) => p.startedAt && !p.completedAt);
   const completedCount = bake?.phases.filter((p) => p.completedAt).length ?? 0;
   const allDone = !!bake && completedCount === bake.phases.length && bake.phases.length > 0;
@@ -202,6 +203,7 @@ export function ActiveBakeSection() {
         else nextBakes[0] = newBake;
     }
 
+    setCompletedPresentation(null);
     setBakes(nextBakes);
     setActiveBakeId(newBake.id);
     await writeBakeLocal(newBake);
@@ -241,10 +243,14 @@ export function ActiveBakeSection() {
   };
 
   const handleAbandonBake = () => {
-    Alert.alert("New Bake?", "Clear the current bake? This cannot be undone.", [
+    Alert.alert("New Bake?", completedPresentation
+      ? "Dismiss the completed bake? It will remain in History for review."
+      : "Clear the current bake? This cannot be undone.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Reset", style: "destructive", onPress: async () => {
-          if (bake) {
+      { text: completedPresentation ? "New Bake" : "Reset", style: "destructive", onPress: async () => {
+          if (completedPresentation) {
+              setCompletedPresentation(null);
+          } else if (bake) {
               const nextBakes = bakes.filter(b => b.id !== activeBakeId);
               setBakes(nextBakes);
               if (nextBakes.length > 0) setActiveBakeId(nextBakes[0].id);
@@ -307,6 +313,7 @@ export function ActiveBakeSection() {
         const remaining = bakes.filter(item => item.id !== result.bake.id);
         setBakes(remaining);
         setActiveBakeId(remaining[0]?.id ?? null);
+        setCompletedPresentation(result.bake);
       } else {
         setBakes(bakes.map(item => item.id === result.bake.id ? result.bake : item));
         upsertBakeRemote(result.bake).catch(() => {});
@@ -529,8 +536,12 @@ export function ActiveBakeSection() {
         <BakeSelectorTabs
           bakes={bakes}
           activeBakeId={activeBakeId}
-          onSelectBake={setActiveBakeId}
+          onSelectBake={(id) => {
+              setCompletedPresentation(null);
+              setActiveBakeId(id);
+          }}
           onNewBake={() => {
+              setCompletedPresentation(null);
               setActiveBakeId(null);
               setShowRecipePicker(true);
           }}
