@@ -381,7 +381,7 @@ export default function RecipeScreen() {
   const [showAuthModal, setShowAuthModal] = useState(false);
 
 // Derived current bake
-const bake = useMemo(() => bakes.find(b => b.id === activeBakeId) || completedPresentation, [bakes, activeBakeId, completedPresentation]);
+const bake = useMemo(() => completedPresentation || bakes.find(b => b.id === activeBakeId) || null, [completedPresentation, bakes, activeBakeId]);
 
 // Timer for both slots
 const elapsed1 = useActiveBakeTimer(bakes[0] || null);
@@ -1233,11 +1233,13 @@ function textToCheckableLines(text: string, prefix: string): CheckableLine[] {
               bakes={bakes}
               activeBakeId={activeBakeId}
               onSelectBake={(id) => {
+                setCompletedPresentation(null);
                 setActiveBakeId(id);
                 setSelectedRecipe(null);
                 Haptics.selectionAsync();
               }}
               onNewBake={() => {
+                setCompletedPresentation(null);
                 setActiveBakeId(null);
                 setSelectedRecipe(null);
                 setShowRecipePicker(true);
