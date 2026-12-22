@@ -752,13 +752,19 @@ const saveBakeToHistory = async (b: ActiveBake) => {
   const resetBake = () => {
     Alert.alert(
       "New Bake?",
-      "Clear the current bake? This cannot be undone.",
+      completedPresentation
+        ? "Dismiss this completion view? The bake remains in History."
+        : "Clear the current bake? This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Reset",
+          text: completedPresentation ? "New Bake" : "Reset",
           style: "destructive",
           onPress: async () => {
+            if (completedPresentation) {
+              setCompletedPresentation(null);
+              return;
+            }
             const nextBakes = bakes.filter(b => b.id !== activeBakeId);
             await persistBakes(nextBakes);
             setCompletedPresentation(null);
