@@ -143,6 +143,7 @@ export interface DonePhaseCardProps {
   colors: ReturnType<typeof useColors>;
   isRecentlyCompleted: boolean;
   isExpanded: boolean;
+  readOnly?: boolean;
   onToggleExpand: () => void;
   onOpenReadingModal: () => void;
   onDeleteReading: (readingId: string) => void;
@@ -157,6 +158,7 @@ export function DonePhaseCard({
   colors,
   isRecentlyCompleted,
   isExpanded,
+  readOnly = false,
   onToggleExpand,
   onOpenReadingModal,
   onDeleteReading,
@@ -191,18 +193,18 @@ export function DonePhaseCard({
                 <Text style={s.volRangeValue}>{phase.startVolume || "—"} → {phase.readings.filter(r => r.volume).at(-1)?.volume || "—"}</Text>
               </View>
             )}
-            {phase.readings.length > 0 ? phase.readings.map(r => <ReadingRow key={r.id} reading={r} colors={colors} onDelete={() => onDeleteReading(r.id)} />) : <Text style={s.sectionLabel}>No readings logged</Text>}
-            <Pressable onPress={(e) => { e.stopPropagation?.(); onOpenReadingModal(); }} style={s.addReadingBtn}>
+            {phase.readings.length > 0 ? phase.readings.map(r => <ReadingRow key={r.id} reading={r} colors={colors} onDelete={readOnly ? undefined : () => onDeleteReading(r.id)} />) : <Text style={s.sectionLabel}>No readings logged</Text>}
+            {!readOnly && <Pressable onPress={(e) => { e.stopPropagation?.(); onOpenReadingModal(); }} style={s.addReadingBtn}>
               <Feather name="plus" size={12} color={colors.mutedForeground} />
               <Text style={s.addReadingText}>Add reading</Text>
-            </Pressable>
+            </Pressable>}
             {hasSpec && (
               <View style={{ marginTop: 12 }}>
                 {visibleIngredients.length > 0 && (
                   <>
                     <Text style={s.recipeInfoLabel}>Ingredients</Text>
                     {visibleIngredients.map(line => (
-                      <CheckRow key={line.id} line={line} isChecked={sessionChecks[line.id]} onToggle={() => onToggleLineCheck(line.id)} colors={colors} scaleMultiplier={scaleMultiplier} />
+                      <CheckRow key={line.id} line={line} isChecked={sessionChecks[line.id]} onToggle={readOnly ? undefined : () => onToggleLineCheck(line.id)} colors={colors} scaleMultiplier={scaleMultiplier} />
                     ))}
                   </>
                 )}
@@ -210,7 +212,7 @@ export function DonePhaseCard({
                   <>
                     <Text style={[s.recipeInfoLabel, { marginTop: 8 }]}>Instructions</Text>
                     {visibleInstructions.map(line => (
-                      <CheckRow key={line.id} line={line} isChecked={sessionChecks[line.id]} onToggle={() => onToggleLineCheck(line.id)} colors={colors} scaleMultiplier={1} />
+                      <CheckRow key={line.id} line={line} isChecked={sessionChecks[line.id]} onToggle={readOnly ? undefined : () => onToggleLineCheck(line.id)} colors={colors} scaleMultiplier={1} />
                     ))}
                   </>
                 )}

@@ -1093,7 +1093,7 @@ const saveBakeToHistory = async (b: ActiveBake) => {
   };
 
   const saveBakeNotes = async (text: string) => {
-    if (!bake) return;
+    if (!bake || completedPresentation) return;
     await persistBake({ ...bake, notes: text });
   };
 
@@ -1502,6 +1502,7 @@ function textToCheckableLines(text: string, prefix: string): CheckableLine[] {
         {section === "runner" && !!bake && (
           <RecipeRunnerActiveView
             bake={bake}
+            readOnly={!!completedPresentation}
             recipeVersionLabel={recipes.find((recipe) => recipe.id === bake.recipeId)?.versionLabel}
             elapsed={elapsed}
             scaleMultiplier={scaleMultiplier}

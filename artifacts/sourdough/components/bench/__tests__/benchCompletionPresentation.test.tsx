@@ -108,12 +108,26 @@ async function renderCompletedBench(completedId: "A" | "B") {
   return { view, completed, other };
 }
 
-test("Bench keeps A's completion card, protects B on New Bake, and preserves ordinary reset", async () => {
+test("Bench completion blocks notes save, preserves B on New Bake, and keeps ordinary reset", async () => {
   const { view, other } = await renderCompletedBench("A");
   expect(view.getAllByText("Bake complete").length).toBeGreaterThan(0);
   fireEvent.press(view.getByText("Review & Log"));
   expect(mockPush).toHaveBeenCalledWith(bakeReviewRoute("A"));
   expect(view.queryByText("Complete Phase")).toBeNull();
+
+  // A stale completion-card notes save must never write A back into active storage.
+  const notesButton = view.queryByLabelText("Open bake notes");
+  if (notesButton) {
+    fireEvent.press(notesButton);
+    fireEvent.press(await waitFor(() => view.getByLabelText("Save notes")));
+  }
+  expect(view.queryByLabelText("Open bake notes")).toBeNull();
+  expect(view.queryByLabelText("Save notes")).toBeNull();
+  expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([other]);
+  const historyAfterNotes = JSON.parse((await AsyncStorage.getItem(historyKey))!);
+  expect(historyAfterNotes).toHaveLength(1);
+  expect(historyAfterNotes[0].id).toBe("A");
+  expect(historyAfterNotes[0].notes).toBeUndefined();
 
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   const write = jest.spyOn(AsyncStorage, "setItem");

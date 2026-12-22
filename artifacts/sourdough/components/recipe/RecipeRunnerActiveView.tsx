@@ -34,6 +34,7 @@ import { PhaseHighlight } from "./PhaseHighlight";
 
 interface Props {
   bake: ActiveBake;
+  readOnly?: boolean;
   recipeVersionLabel?: string;
   elapsed: Record<string, number>;
   scaleMultiplier: number;
@@ -88,6 +89,7 @@ interface Props {
 
 export function RecipeRunnerActiveView({
   bake,
+  readOnly = false,
   recipeVersionLabel,
   elapsed,
   scaleMultiplier,
@@ -306,6 +308,7 @@ export function RecipeRunnerActiveView({
                   colors={colors}
                   isRecentlyCompleted={recentlyCompletedKey === phase.key}
                   isExpanded={expandedDone.has(phase.key)}
+                  readOnly={readOnly}
                   onToggleExpand={() => onToggleExpandDone(phase.key)}
                   onOpenReadingModal={() => onOpenReadingModal(phase.key)}
                   onDeleteReading={(readingId) => onDeleteReading(phase.key, readingId)}
@@ -398,7 +401,7 @@ export function RecipeRunnerActiveView({
         )}
       </ScrollView>
       {/* ── Floating Action Button: bake notepad ─────────────────────────── */}
-      <Pressable
+      {!readOnly && <Pressable
         onPress={onOpenNotesOverlay}
         style={({ pressed }) => [
           s.fab,
@@ -416,10 +419,10 @@ export function RecipeRunnerActiveView({
         {bakeNotes.length > 0 && (
           <View style={[s.fabDot, { backgroundColor: colors.accent }]} />
         )}
-      </Pressable>
+      </Pressable>}
       {/* ── Notes overlay modal ───────────────────────────────────────────── */}
       <Modal
-        visible={showNotesOverlay}
+        visible={!readOnly && showNotesOverlay}
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={onCloseNotesOverlay}

@@ -506,7 +506,7 @@ export function ActiveBakeSection() {
   };
 
   const handleSaveNotesOverlay = async () => {
-    if (!bake) return;
+    if (!bake || completedPresentation) return;
     const updatedBake = { ...bake, notes: overlayDraft };
     console.log("[BAKE_NOTES_TRACE]", {
       stage: "OVERLAY_SAVE",
@@ -553,6 +553,7 @@ export function ActiveBakeSection() {
       {bake ? (
       <RecipeRunnerActiveView
         bake={bake}
+        readOnly={!!completedPresentation}
         elapsed={elapsed}
         scaleMultiplier={scaleMultiplier}
         onScaleChange={setScaleMultiplier}
