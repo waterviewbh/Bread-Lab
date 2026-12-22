@@ -130,6 +130,13 @@ export const HELP: HelpTab[] = [
 
 export const CHANGELOG: ChangelogVersion[] = [
     {
+      version: "v2.7.3", /* -- alpha-1 thru alpha-XX; published 202XXXXX -- */
+      changes: [
+        { type: "Changed", content: "" },
+        { type: "Changed", content: "" },
+      ],
+    },
+    {
       version: "v2.7.2", /* -- alpha-1 thru alpha-4; published 20261219 -- */
       changes: [
         { type: "Changed", content: "Recipe Builder and Recipe Picker now give recipe titles the same full card width while keeping names to two lines." },
