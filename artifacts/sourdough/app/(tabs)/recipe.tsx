@@ -58,6 +58,7 @@ import {
 } from "@/lib/recipeUtils";
 import {
   loadAll as loadAllData,
+  loadRunnerSlots,
   writeRecipesLocal,
   appendRecipeLocal,
   writeBakesLocal,
@@ -521,8 +522,8 @@ const persistRecipes = async (updated: SavedRecipe[]) => {
 };
 
 const persistBakes = async (updatedBakes: ActiveBake[]) => {
-  setBakes(updatedBakes);
   await writeBakesLocal(updatedBakes);
+  setBakes(updatedBakes);
   // Remote sync the specific active bake if needed, or all.
   // The original code only synced one. We'll sync the current one for simplicity.
   const current = updatedBakes.find(b => b.id === activeBakeId);
@@ -729,19 +730,18 @@ const saveBakeToHistory = async (b: ActiveBake) => {
       }
     };
 
-    const nextBakes = [...bakes];
-    // If we have room, just add it. If not, this logic shouldn't have been reachable
-    // from "New Bake" tab unless there was a free slot.
-    if (nextBakes.length < 2) {
-      nextBakes.push(newBake);
-    } else {
-      // Safety fallback: replace current if somehow at limit
-      const idx = nextBakes.findIndex(b => b.id === activeBakeId);
-      if (idx !== -1) nextBakes[idx] = newBake;
-      else nextBakes[0] = newBake;
+    const slots = await loadRunnerSlots(bakes);
+    if (slots.every(item => item !== null)) {
+      Alert.alert("Runner full", "Review and log a completed bake before starting another.");
+      return;
     }
-
-    await persistBakes(nextBakes);
+    const nextBakes = [...bakes, newBake];
+    try {
+      await persistBakes(nextBakes);
+    } catch (error: any) {
+      Alert.alert("New Bake unavailable", error?.message ?? "Could not save the new bake.");
+      return;
+    }
     setCompletedPresentation(null);
     setActiveBakeId(newBake.id);
     setSelectedRecipe(null);

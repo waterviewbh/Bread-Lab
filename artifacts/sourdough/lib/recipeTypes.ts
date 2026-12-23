@@ -9,6 +9,7 @@ import { CheckableLine } from '../types/recipe';
 // ─── Storage keys ─────────────────────────────────────────────────────────────
 export const RECIPES_KEY            = "bread_lab_recipes_v1";
 export const BAKE_KEY               = "bread_lab_bake_v2";
+export const BAKE_SLOTS_KEY         = "bread_lab_bake_slots_v1";
 export const BAKE_HISTORY_KEY       = "bread_lab_bake_history_v1";
 export const NUDGE_KEY              = "bread_lab_name_nudge_shown_v1";
 export const DELETED_RECIPE_IDS_KEY = "bread_lab_deleted_recipe_ids_v1";

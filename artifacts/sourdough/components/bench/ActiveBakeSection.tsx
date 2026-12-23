@@ -28,6 +28,7 @@ import {
 } from "@/lib/recipeTypes";
 import {
   loadAll as loadData,
+  loadRunnerSlots,
   writeBakeLocal,
   upsertBakeRemote,
   completeBakePhaseHandoff,
@@ -51,7 +52,8 @@ export function ActiveBakeSection() {
   const [recipes, setRecipes] = useState<SavedRecipe[]>([]);
   const [bakes, setBakes] = useState<ActiveBake[]>([]);
   const [activeBakeId, setActiveBakeId] = useState<string | null>(null);
-  const [completedPresentation, setCompletedPresentation] = useState<ActiveBake | null>(null);
+  const [slotBakes, setSlotBakes] = useState<(ActiveBake | null)[]>([null, null]);
+  const [newBakeSlotIndex, setNewBakeSlotIndex] = useState<number | null>(null);
   const [phaseStartVolumes, setPhaseStartVolumes] = useState<Record<string, string>>({});
   const [phaseTargetTemps, setPhaseTargetTemps] = useState<Record<string, string>>({});
   const [isLoaded, setIsLoaded] = useState(false);
@@ -80,7 +82,7 @@ export function ActiveBakeSection() {
   const phasesContainerY = useRef(0);
 
   // --- Derived Values ---
-  const bake = useMemo(() => completedPresentation || bakes.find(b => b.id === activeBakeId) || null, [completedPresentation, bakes, activeBakeId]);
+  const bake = useMemo(() => slotBakes.find(item => item?.id === activeBakeId) ?? null, [slotBakes, activeBakeId]);
   const activePhase = bake?.phases.find((p) => p.startedAt && !p.completedAt);
   const completedCount = bake?.phases.filter((p) => p.completedAt).length ?? 0;
   const allDone = !!bake && completedCount === bake.phases.length && bake.phases.length > 0;
@@ -97,9 +99,9 @@ export function ActiveBakeSection() {
   }, [bake]);
 
   // Active Timers
-  const elapsed1 = useActiveBakeTimer(bakes[0] || null);
-  const elapsed2 = useActiveBakeTimer(bakes[1] || null);
-  const elapsed = activeBakeId === bakes[0]?.id ? elapsed1 : elapsed2;
+  const elapsed1 = useActiveBakeTimer(slotBakes[0]?.status === "active" ? slotBakes[0] : null);
+  const elapsed2 = useActiveBakeTimer(slotBakes[1]?.status === "active" ? slotBakes[1] : null);
+  const elapsed = activeBakeId === slotBakes[0]?.id ? elapsed1 : elapsed2;
 
   const sessionChecks = useMemo(() => {
     const map: Record<string, boolean> = {};
@@ -116,34 +118,17 @@ export function ActiveBakeSection() {
     console.log("[ActiveBakeSection] Loading data...");
     try {
       const data = await loadData();
+      const slots = await loadRunnerSlots(data.bakes);
       setRecipes(data.recipes);
       setBakes(data.bakes);
+      setSlotBakes(slots);
 
-      if (data.bakes.length > 0) {
-        if (!activeBakeId || !data.bakes.find(b => b.id === activeBakeId)) {
-          setActiveBakeId(data.bakes[0].id);
-        }
-
-        const currentBake = data.bakes.find(b => b.id === (activeBakeId || data.bakes[0].id));
-        if (currentBake) {
-            setBakeNotes(currentBake.notes ?? "");
-            const active = currentBake.phases.find(p => p.startedAt && !p.completedAt);
-            if (active) {
-              setExpandedRecipeInfo(new Set([active.key]));
-            } else {
-              const firstPending = currentBake.phases.find(p => !p.startedAt);
-              if (firstPending) {
-                setExpandedPending(new Set([firstPending.key]));
-              }
-            }
-        }
-      } else {
-        setActiveBakeId(null);
-      }
+      setActiveBakeId(selected => slots.some(item => item?.id === selected)
+        ? selected : slots.find(item => item !== null)?.id ?? null);
     } finally {
       setIsLoaded(true);
     }
-  }, [activeBakeId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -164,11 +149,22 @@ export function ActiveBakeSection() {
       setPhaseStartVolumes(vols);
       setPhaseTargetTemps(temps);
       setBakeNotes(bake.notes ?? "");
+      const active = bake.phases.find(p => p.startedAt && !p.completedAt);
+      if (active) setExpandedRecipeInfo(new Set([active.key]));
+      else {
+        const firstPending = bake.phases.find(p => !p.startedAt);
+        if (firstPending) setExpandedPending(new Set([firstPending.key]));
+      }
     }
   }, [bake]);
 
   // --- Handlers ---
   const handleStartBakeWithRecipe = async (recipe: SavedRecipe) => {
+    const slotIndex = newBakeSlotIndex ?? slotBakes.findIndex(item => item === null);
+    if (slotIndex < 0 || slotBakes[slotIndex]) {
+      Alert.alert("Runner full", "Review and log a completed bake before starting another.");
+      return;
+    }
     const sortedPhases = sortRecipePhases(recipe.phases || []);
     const phases: BakePhase[] = sortedPhases
       .map((p) => ({ ...p, startedAt: null, completedAt: null, readings: [] }));
@@ -195,18 +191,16 @@ export function ActiveBakeSection() {
       }
     };
 
-    const nextBakes = [...bakes];
-    if (nextBakes.length < 2) nextBakes.push(newBake);
-    else {
-        const idx = nextBakes.findIndex(b => b.id === activeBakeId);
-        if (idx !== -1) nextBakes[idx] = newBake;
-        else nextBakes[0] = newBake;
+    try {
+      await writeBakeLocal(newBake, slotIndex);
+    } catch (error: any) {
+      Alert.alert("New Bake unavailable", error?.message ?? "Could not save the new bake.");
+      return;
     }
-
-    setCompletedPresentation(null);
-    setBakes(nextBakes);
+    setBakes([...bakes, newBake]);
+    setSlotBakes(slots => slots.map((item, index) => index === slotIndex ? newBake : item));
     setActiveBakeId(newBake.id);
-    await writeBakeLocal(newBake);
+    setNewBakeSlotIndex(null);
     upsertBakeRemote(newBake).catch(() => {});
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
@@ -238,27 +232,34 @@ export function ActiveBakeSection() {
 
     const updatedBake = { ...bake, phases };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
     setShowReadingModal(false);
   };
 
   const handleAbandonBake = () => {
-    Alert.alert("New Bake?", completedPresentation
-      ? "Dismiss the completed bake? It will remain in History for review."
-      : "Clear the current bake? This cannot be undone.", [
+    if (bake?.status === "completed") {
+      const free = slotBakes.findIndex(item => item === null);
+      if (free === -1) {
+        Alert.alert("Runner full", "Review & Log a completed bake to free a slot.");
+      } else {
+        setNewBakeSlotIndex(free);
+        setShowRecipePicker(true);
+      }
+      return;
+    }
+    Alert.alert("New Bake?", "Clear the current bake? This cannot be undone.", [
       { text: "Cancel", style: "cancel" },
-      { text: completedPresentation ? "New Bake" : "Reset", style: "destructive", onPress: async () => {
-          if (completedPresentation) {
-              setCompletedPresentation(null);
-          } else if (bake) {
-              const nextBakes = bakes.filter(b => b.id !== activeBakeId);
-              setBakes(nextBakes);
-              if (nextBakes.length > 0) setActiveBakeId(nextBakes[0].id);
-              else setActiveBakeId(null);
-              await writeBakesLocal(nextBakes);
-          }
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }}
+      { text: "Reset", style: "destructive", onPress: async () => {
+        if (!bake) return;
+        const nextBakes = bakes.filter(item => item.id !== bake.id);
+        await writeBakesLocal(nextBakes);
+        setBakes(nextBakes);
+        const nextSlots = slotBakes.map(item => item?.id === bake.id ? null : item);
+        setSlotBakes(nextSlots);
+        setActiveBakeId(nextSlots.find(item => item)?.id ?? null);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }},
     ]);
   };
 
@@ -271,6 +272,7 @@ export function ActiveBakeSection() {
     });
     const updatedBake = { ...bake, phases };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
     upsertBakeRemote(updatedBake).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -310,14 +312,12 @@ export function ActiveBakeSection() {
     try {
       const result = await completeBakePhaseHandoff(bake, key, { reportSyncStart, reportSyncSuccess, reportSyncFailure });
       if (result.handedOff) {
-        const remaining = bakes.filter(item => item.id !== result.bake.id);
-        setBakes(remaining);
-        setActiveBakeId(remaining[0]?.id ?? null);
-        setCompletedPresentation(result.bake);
+        setBakes(bakes.filter(item => item.id !== result.bake.id));
       } else {
         setBakes(bakes.map(item => item.id === result.bake.id ? result.bake : item));
         upsertBakeRemote(result.bake).catch(() => {});
       }
+      setSlotBakes(slots => slots.map(item => item?.id === result.bake.id ? result.bake : item));
     } catch (error) {
       setBakes(bakes);
       Alert.alert("Archive failed", "Your bake is still on the Bench. Please retry completion.");
@@ -390,6 +390,7 @@ export function ActiveBakeSection() {
     const nextEstimator = { ...bake.estimatorState, startVolume_ml: value };
     const updatedBake = { ...bake, phases, estimatorState: nextEstimator };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -419,6 +420,7 @@ export function ActiveBakeSection() {
     const nextEstimator = { ...bake.estimatorState, targetTemp: value };
     const updatedBake = { ...bake, phases, estimatorState: nextEstimator };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
   };
 
@@ -442,6 +444,7 @@ export function ActiveBakeSection() {
 
     const updatedBake = { ...bake, phases, estimatorState: state };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
   };
 
@@ -472,6 +475,7 @@ export function ActiveBakeSection() {
     });
     const updatedBake = { ...bake, phases };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
     upsertBakeRemote(updatedBake).catch(() => {});
     Haptics.selectionAsync();
@@ -486,6 +490,7 @@ export function ActiveBakeSection() {
     );
     const updatedBake = { ...bake, phases };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
     upsertBakeRemote(updatedBake).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -500,13 +505,14 @@ export function ActiveBakeSection() {
     }));
     const updatedBake = { ...bake, phases };
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     await writeBakeLocal(updatedBake);
     upsertBakeRemote(updatedBake).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
   const handleSaveNotesOverlay = async () => {
-    if (!bake || completedPresentation) return;
+    if (!bake || bake.status === "completed") return;
     const updatedBake = { ...bake, notes: overlayDraft };
     console.log("[BAKE_NOTES_TRACE]", {
       stage: "OVERLAY_SAVE",
@@ -516,6 +522,7 @@ export function ActiveBakeSection() {
       notesLength: updatedBake.notes?.length ?? 0,
     });
     setBakes(bakes.map(b => b.id === updatedBake.id ? updatedBake : b));
+    setSlotBakes(slots => slots.map(item => item?.id === updatedBake.id ? updatedBake : item));
     setBakeNotes(overlayDraft);
     await writeBakeLocal(updatedBake);
     upsertBakeRemote(updatedBake).catch(() => {});
@@ -534,15 +541,12 @@ export function ActiveBakeSection() {
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 20, marginBottom: 16 }}>
         <BakeSelectorTabs
-          bakes={bakes}
+          bakes={slotBakes}
           activeBakeId={activeBakeId}
-          onSelectBake={(id) => {
-              setCompletedPresentation(null);
-              setActiveBakeId(id);
-          }}
-          onNewBake={() => {
-              setCompletedPresentation(null);
-              setActiveBakeId(null);
+          onSelectBake={setActiveBakeId}
+          onNewBake={(index) => {
+              if (slotBakes[index]) return;
+              setNewBakeSlotIndex(index);
               setShowRecipePicker(true);
           }}
           elapsed1={elapsed1}
@@ -553,7 +557,7 @@ export function ActiveBakeSection() {
       {bake ? (
       <RecipeRunnerActiveView
         bake={bake}
-        readOnly={!!completedPresentation}
+        readOnly={bake.status === "completed"}
         elapsed={elapsed}
         scaleMultiplier={scaleMultiplier}
         onScaleChange={setScaleMultiplier}

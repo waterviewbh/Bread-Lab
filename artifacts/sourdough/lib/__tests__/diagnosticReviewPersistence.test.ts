@@ -1,8 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "../api";
-import { updateBakeOutcomeInHistory } from "../recipeStorage";
+import { loadRunnerSlots, updateBakeOutcomeInHistory, writeBakeLocal, writeBakesLocal } from "../recipeStorage";
 import { APP_STORAGE_KEYS, getOwnerStorageKey } from "../storageUtils";
-import { BAKE_KEY } from "../recipeTypes";
+import { BAKE_KEY, BAKE_SLOTS_KEY } from "../recipeTypes";
 
 const owner = "review-owner";
 const bakeId = "1786703077164";
@@ -48,6 +48,8 @@ describe("Diagnostic review persistence", () => {
   it("marks the existing pending History record reviewed after a verified save", async () => {
     const historyKey = getOwnerStorageKey(APP_STORAGE_KEYS.BAKE_HISTORY, owner);
     await AsyncStorage.setItem(historyKey, JSON.stringify([{ ...bake, reviewStatus: "awaiting_review" }]));
+    const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, owner);
+    await AsyncStorage.setItem(slotKey, JSON.stringify([bakeId, null]));
     jest.spyOn(api.history.bakes, "list").mockResolvedValue([{ ...bake, deviceId: "original-device", yield_value: 1 } as any]);
     jest.spyOn(api.history.bakes, "upsert").mockImplementation(async (body: any) => body);
     await updateBakeOutcomeInHistory(bakeId, outcome);
@@ -55,6 +57,7 @@ describe("Diagnostic review persistence", () => {
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ id: bakeId, reviewStatus: "reviewed", outcome, notes: bake.notes });
     expect(history[0].phases).toEqual(bake.phases);
+    expect(JSON.parse((await AsyncStorage.getItem(slotKey))!)).toEqual([null, null]);
   });
 
   it("rejects an unknown bake without a cloud write", async () => {
@@ -73,6 +76,8 @@ describe("Diagnostic review persistence", () => {
 
   it("does not acknowledge a failed cloud save or change the local outcome", async () => {
     await AsyncStorage.setItem(APP_STORAGE_KEYS.BAKE_HISTORY, JSON.stringify([bake]));
+    const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, owner);
+    await AsyncStorage.setItem(slotKey, JSON.stringify([bakeId, null]));
     jest.spyOn(api.history.bakes, "list").mockResolvedValue([{
       ...bake, deviceId: "original-device", yield_value: 1,
     } as any]);
@@ -80,6 +85,10 @@ describe("Diagnostic review persistence", () => {
     await expect(updateBakeOutcomeInHistory(bakeId, outcome)).rejects.toThrow("cloud failed");
     const flat = JSON.parse((await AsyncStorage.getItem(APP_STORAGE_KEYS.BAKE_HISTORY))!);
     expect(flat[0].outcome).toEqual({});
+    expect(JSON.parse((await AsyncStorage.getItem(slotKey))!)).toEqual([bakeId, null]);
+    jest.spyOn(api.history.bakes, "upsert").mockImplementation(async (body: any) => body);
+    await updateBakeOutcomeInHistory(bakeId, outcome);
+    expect(JSON.parse((await AsyncStorage.getItem(slotKey))!)).toEqual([null, null]);
   });
 
   it("rejects a completed active bake because review cannot archive it", async () => {
@@ -106,6 +115,48 @@ describe("Diagnostic review persistence", () => {
     await expect(updateBakeOutcomeInHistory(bakeId, outcome)).rejects.toThrow(/archived history/);
     expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([completed]);
     expect(await AsyncStorage.getItem(historyKey)).toBeNull();
+  });
+
+  it("releases only the reviewed slot and permits a new bake in that slot", async () => {
+    jest.spyOn(require("../auth"), "getStoredToken").mockResolvedValue("anonymous");
+    const historyKey = getOwnerStorageKey(APP_STORAGE_KEYS.BAKE_HISTORY, "anonymous");
+    const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, "anonymous");
+    const a = { ...bake, id: "A", userId: "anonymous", reviewStatus: "awaiting_review", outcome: undefined };
+    const b = { ...bake, id: "B", userId: "anonymous", reviewStatus: "awaiting_review", outcome: undefined };
+    await AsyncStorage.setItem(historyKey, JSON.stringify([a, b]));
+    await AsyncStorage.setItem(slotKey, JSON.stringify(["A", "B"]));
+    expect((await loadRunnerSlots([])).map(item => item?.id)).toEqual(["A", "B"]);
+
+    await updateBakeOutcomeInHistory("B", outcome);
+    expect(JSON.parse((await AsyncStorage.getItem(slotKey))!)).toEqual(["A", null]);
+    expect((await loadRunnerSlots([])).map(item => item?.id)).toEqual(["A", undefined]);
+
+    const c: any = {
+      ...bake, id: "C", userId: "anonymous", status: "active", outcome: undefined,
+      completedAt: undefined, phases: [{ key: "baking", name: "Baking", startedAt: 100, completedAt: null, ingredients: [], instructions: [], readings: [] }],
+    };
+    await writeBakeLocal(c, 1);
+    expect((await loadRunnerSlots([c])).map(item => item?.id)).toEqual(["A", "C"]);
+    await updateBakeOutcomeInHistory("A", outcome);
+    expect((await loadRunnerSlots([c])).map(item => item?.id)).toEqual([undefined, "C"]);
+    const history = JSON.parse((await AsyncStorage.getItem(historyKey))!);
+    expect(history).toHaveLength(2);
+    expect(history.map((item: any) => [item.id, item.reviewStatus])).toEqual([["A", "reviewed"], ["B", "reviewed"]]);
+  });
+
+  it("does not overwrite either occupied slot when a third bake is requested", async () => {
+    jest.spyOn(require("../auth"), "getStoredToken").mockResolvedValue("anonymous");
+    const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, "anonymous");
+    const activeKey = getOwnerStorageKey(BAKE_KEY, "anonymous");
+    const b: any = {
+      ...bake, id: "B", userId: "anonymous", status: "active", completedAt: undefined,
+      phases: [{ key: "baking", name: "Baking", startedAt: 100, completedAt: null, ingredients: [], instructions: [], readings: [] }],
+    };
+    await AsyncStorage.setItem(slotKey, JSON.stringify(["A", "B"]));
+    await AsyncStorage.setItem(activeKey, JSON.stringify([b]));
+    await expect(writeBakesLocal([b, { ...b, id: "C" }])).rejects.toThrow(/Both Runner slots/);
+    expect(JSON.parse((await AsyncStorage.getItem(slotKey))!)).toEqual(["A", "B"]);
+    expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([b]);
   });
 
   it("rejects a foreign or incomplete active bake without changing either cache", async () => {

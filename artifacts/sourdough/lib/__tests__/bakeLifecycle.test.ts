@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@/lib/api";
-import { archiveBakeWithDiagnostics, loadAll, completeBakePhaseHandoff, upsertBakeRemote } from "@/lib/recipeStorage";
-import { BAKE_HISTORY_KEY, BAKE_KEY, ActiveBake } from "@/lib/recipeTypes";
+import { archiveBakeWithDiagnostics, loadAll, loadRunnerSlots, completeBakePhaseHandoff, upsertBakeRemote } from "@/lib/recipeStorage";
+import { BAKE_HISTORY_KEY, BAKE_KEY, BAKE_SLOTS_KEY, ActiveBake } from "@/lib/recipeTypes";
 import { getOwnerStorageKey } from "@/lib/storageUtils";
 
 let mockStore: Record<string, string> = {};
@@ -56,6 +56,8 @@ describe("Issue #69 — Bake Reset vs History Archival Suite", () => {
     expect(parsed[0].id).toBe("bake-123");
     expect(parsed[0].status).toBe("completed");
     expect(parsed[0].reviewStatus).toBe("awaiting_review");
+    expect(JSON.parse((await AsyncStorage.getItem(getOwnerStorageKey(BAKE_SLOTS_KEY, "anonymous")))!)).toEqual(["bake-123", null]);
+    expect((await loadRunnerSlots([])).map(item => item?.id)).toEqual(["bake-123", undefined]);
   });
 
   it("retries a remote failure with the same History identity and timestamps", async () => {
@@ -175,6 +177,8 @@ describe("Issue #69 — Bake Reset vs History Archival Suite", () => {
     const retry = await completeBakePhaseHandoff(bake, "baking", callbacks);
     expect(retry.bake.completedAt).toBe(result.bake.completedAt);
     expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)).toHaveLength(1);
+    expect(JSON.parse((await AsyncStorage.getItem(getOwnerStorageKey(BAKE_SLOTS_KEY, "anonymous")))!)).toEqual([bake.id, null]);
+    expect((await loadRunnerSlots([])).map(item => item?.id)).toEqual([bake.id, undefined]);
   });
 
 

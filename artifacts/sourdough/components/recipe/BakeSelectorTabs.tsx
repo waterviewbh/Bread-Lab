@@ -6,7 +6,7 @@ import type { ActiveBake } from "@/lib/recipeTypes";
 import { formatTimer } from "@/lib/recipeUtils";
 
 interface Props {
-  bakes: ActiveBake[];
+  bakes: (ActiveBake | null)[];
   activeBakeId: string | null;
   onSelectBake: (id: string) => void;
   onNewBake: (index: number) => void;
@@ -18,8 +18,7 @@ export function BakeSelectorTabs({ bakes, activeBakeId, onSelectBake, onNewBake,
   const colors = useColors();
 
   const renderTab = (index: number) => {
-    // bakes is an array of 0, 1, or 2 active bakes.
-    // However, the UI always shows two slots.
+    // Slots may contain active work or a completed History bake awaiting review.
     const bake = bakes[index];
     const isActive = bake?.id === activeBakeId;
     const isSlotTaken = !!bake;

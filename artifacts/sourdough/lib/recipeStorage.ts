@@ -11,6 +11,7 @@ import {
   type BakeOutcome,
   RECIPES_KEY,
   BAKE_KEY,
+  BAKE_SLOTS_KEY,
   BAKE_HISTORY_KEY,
   DELETED_RECIPE_IDS_KEY,
   DELETED_BAKE_IDS_KEY,
@@ -80,6 +81,67 @@ export async function assertWorkspaceOperationCurrent(context: WorkspaceOperatio
   if (curOwner !== context.owner) {
     throw new StaleWorkspaceError("Workspace owner changed; aborting stale operation.");
   }
+}
+
+// Runner slots contain IDs only. Completed bake data remains owned by History.
+type RunnerSlotIds = [string | null, string | null];
+
+function parseRunnerSlotIds(raw: string | null): RunnerSlotIds | null {
+  if (raw === null) return null;
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.length !== 2 ||
+      !parsed.every(id => id === null || typeof id === "string") ||
+      (parsed[0] !== null && parsed[0] === parsed[1])) {
+    throw new Error("Runner slot storage is invalid.");
+  }
+  return parsed as RunnerSlotIds;
+}
+
+function placeInFreeSlot(slots: RunnerSlotIds, id: string): void {
+  if (slots.includes(id)) return;
+  const free = slots.indexOf(null);
+  if (free === -1) throw new Error("Both Runner slots are occupied. Review and log a completed bake before starting another.");
+  slots[free] = id;
+}
+
+/** Resolves slot IDs against active work and canonical, pending History records. */
+export async function loadRunnerSlots(activeBakes: ActiveBake[]): Promise<(ActiveBake | null)[]> {
+  const context = await getWorkspaceIdentity();
+  return storageMutex.run(async () => {
+    await assertWorkspaceOperationCurrent(context);
+    const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, context.owner);
+    const historyKey = getOwnerStorageKey(BAKE_HISTORY_KEY, context.owner);
+    const [rawSlots, rawHistory] = await Promise.all([
+      AsyncStorage.getItem(slotKey), AsyncStorage.getItem(historyKey),
+    ]);
+    const history = safeParse<BakeHistoryItem[]>(rawHistory, [], Array.isArray);
+    const pending = history.filter(item => item.userId === context.owner &&
+      item.status === "completed" && item.reviewStatus !== "reviewed" && !item.outcome?.overallScore);
+    const records = new Map<string, ActiveBake>();
+    activeBakes.filter(item => item.userId === context.owner).forEach(item => records.set(item.id, item));
+    pending.forEach(item => records.set(item.id, item));
+
+    const saved = parseRunnerSlotIds(rawSlots);
+    const slots: RunnerSlotIds = saved ?? [null, null];
+    for (let i = 0; i < 2; i++) {
+      if (slots[i] && !records.has(slots[i]!)) slots[i] = null;
+    }
+    for (const item of activeBakes) {
+      if (item.userId === context.owner) placeInFreeSlot(slots, item.id);
+    }
+    // One-time alpha-7 migration: recover pending History bakes into vacant slots.
+    // Existing occupied slots are never displaced.
+    if (!saved) {
+      for (const item of pending) {
+        if (!slots.includes(item.id) && slots.includes(null)) placeInFreeSlot(slots, item.id);
+      }
+    }
+    await assertWorkspaceOperationCurrent(context);
+    if (JSON.stringify(slots) !== JSON.stringify(saved)) {
+      await AsyncStorage.setItem(slotKey, JSON.stringify(slots));
+    }
+    return slots.map(id => id ? records.get(id) ?? null : null);
+  });
 }
 
 // ─── Tombstone helpers (Fail-Closed) ──────────────────────────────────────────
@@ -867,40 +929,47 @@ export async function appendRecipeLocal(newRecipe: SavedRecipe): Promise<SavedRe
   });
 }
 
-export async function writeBakeLocal(bake: ActiveBake): Promise<void> {
-  const owner = await resolveOwner();
+export async function writeBakeLocal(bake: ActiveBake, slotIndex?: number): Promise<void> {
+  const context = await getWorkspaceIdentity();
+  const owner = context.owner;
   const bakeKey = getOwnerStorageKey(BAKE_KEY, owner);
+  const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, owner);
 
   const recordOwner = bake.userId ?? owner;
   if (recordOwner !== owner) {
     throw new Error(`Write ownership validation failed: bake belongs to foreign owner ${recordOwner}, active workspace is ${owner}.`);
   }
+  if (bake.status === "completed") throw new Error("Completed bakes must be written to History.");
 
-  const stampedBake = {
-    ...bake,
-    userId: owner
-  };
-  console.log("[BAKE_NOTES_TRACE]", {
-    stage: "ACTIVE_WRITE",
-    bakeId: stampedBake.id,
-    owner,
-    storageKey: bakeKey,
-    notesPresent: typeof stampedBake.notes === "string" && stampedBake.notes.length > 0,
-    notesLength: stampedBake.notes?.length ?? 0,
-    status: stampedBake.status,
-  });
+  const stampedBake = { ...bake, userId: owner };
   return storageMutex.run(async () => {
-    const raw = await AsyncStorage.getItem(bakeKey).catch(() => null);
-    let bakes = safeParse<ActiveBake[]>(raw, [], Array.isArray);
-
-    const idx = bakes.findIndex((b) => b.id === stampedBake.id);
-    if (idx !== -1) {
-      bakes[idx] = stampedBake;
-    } else {
-      if (bakes.length < 2) bakes.push(stampedBake);
-      else bakes[0] = stampedBake;
+    await assertWorkspaceOperationCurrent(context);
+    const [raw, rawSlots] = await Promise.all([
+      AsyncStorage.getItem(bakeKey), AsyncStorage.getItem(slotKey),
+    ]);
+    const bakes = safeParse<ActiveBake[]>(raw, [], Array.isArray);
+    const slots: RunnerSlotIds = parseRunnerSlotIds(rawSlots) ?? [null, null];
+    for (const existing of bakes) {
+      if (existing.userId === owner) placeInFreeSlot(slots, existing.id);
     }
+
+    const idx = bakes.findIndex(existing => existing.id === stampedBake.id);
+    if (idx === -1) {
+      if (slotIndex !== undefined) {
+        if (slotIndex !== 0 && slotIndex !== 1) throw new Error("Invalid Runner slot.");
+        if (slots[slotIndex] !== null) throw new Error("Runner slot is already occupied.");
+        slots[slotIndex] = stampedBake.id;
+      } else {
+        placeInFreeSlot(slots, stampedBake.id);
+      }
+      bakes.push(stampedBake);
+    } else {
+      if (!slots.includes(stampedBake.id)) placeInFreeSlot(slots, stampedBake.id);
+      bakes[idx] = stampedBake;
+    }
+    await assertWorkspaceOperationCurrent(context);
     await AsyncStorage.setItem(bakeKey, JSON.stringify(bakes));
+    await AsyncStorage.setItem(slotKey, JSON.stringify(slots));
   });
 }
 
@@ -928,7 +997,24 @@ export async function writeBakesLocal(bakes: ActiveBake[]): Promise<void> {
     });
     return stamped;
   });
-  return storageMutex.run(() => AsyncStorage.setItem(bakeKey, JSON.stringify(stampedBakes)));
+  return storageMutex.run(async () => {
+    const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, owner);
+    const [rawSlots, rawActive] = await Promise.all([
+      AsyncStorage.getItem(slotKey), AsyncStorage.getItem(bakeKey),
+    ]);
+    const oldActive = safeParse<ActiveBake[]>(rawActive, [], Array.isArray);
+    const slots: RunnerSlotIds = parseRunnerSlotIds(rawSlots) ?? [null, null];
+    for (const item of oldActive) {
+      if (item.userId === owner) placeInFreeSlot(slots, item.id);
+    }
+    const kept = new Set(stampedBakes.map(item => item.id));
+    for (let i = 0; i < 2; i++) {
+      if (slots[i] && oldActive.some(item => item.id === slots[i]) && !kept.has(slots[i]!)) slots[i] = null;
+    }
+    for (const item of stampedBakes) placeInFreeSlot(slots, item.id);
+    await AsyncStorage.setItem(bakeKey, JSON.stringify(stampedBakes));
+    await AsyncStorage.setItem(slotKey, JSON.stringify(slots));
+  });
 }
 
 export function upsertBakeRemote(bake: ActiveBake): Promise<void> {
@@ -1068,6 +1154,7 @@ export async function archiveBakeWithDiagnostics(
   }
   const bakeHistoryKey = getOwnerStorageKey(BAKE_HISTORY_KEY, owner);
   const bakeKey = getOwnerStorageKey(BAKE_KEY, owner);
+  const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, owner);
   let historyItem: BakeHistoryItem;
 
   await storageMutex.run(async () => {
@@ -1100,8 +1187,18 @@ export async function archiveBakeWithDiagnostics(
         JSON.stringify(verified.find(item => item?.id === bake.id)) !== JSON.stringify(historyItem)) {
       throw new Error("Completed bake History handoff could not be verified.");
     }
-    const activeRaw = await AsyncStorage.getItem(bakeKey);
+    const [activeRaw, rawSlots] = await Promise.all([
+      AsyncStorage.getItem(bakeKey), AsyncStorage.getItem(slotKey),
+    ]);
     const active = safeParse<ActiveBake[]>(activeRaw, [], Array.isArray);
+    const slots: RunnerSlotIds = parseRunnerSlotIds(rawSlots) ?? [null, null];
+    for (const item of active) {
+      if (item.userId === owner) placeInFreeSlot(slots, item.id);
+    }
+    if (historyItem.reviewStatus !== "reviewed" && !historyItem.outcome?.overallScore) {
+      if (!slots.includes(bake.id)) placeInFreeSlot(slots, bake.id);
+      await AsyncStorage.setItem(slotKey, JSON.stringify(slots));
+    }
     if (active.some(item => item.id === bake.id)) {
       await AsyncStorage.setItem(bakeKey, JSON.stringify(active.filter(item => item.id !== bake.id)));
     }
@@ -1308,13 +1405,19 @@ export async function updateBakeOutcomeInHistory(
                 }
             }
 
-            if (index !== -1) history[index] = updatedBake;
-            if (index !== -1) {
-                await AsyncStorage.setItem(bakeHistoryKey, JSON.stringify(history));
-            }
             if (flatIndex !== -1) {
                 flatHistory[flatIndex] = updatedBake;
                 await AsyncStorage.setItem(flatHistoryKey, JSON.stringify(flatHistory));
+            }
+            if (index !== -1) {
+                history[index] = updatedBake;
+                await AsyncStorage.setItem(bakeHistoryKey, JSON.stringify(history));
+            }
+            const slotKey = getOwnerStorageKey(BAKE_SLOTS_KEY, owner);
+            const slots = parseRunnerSlotIds(await AsyncStorage.getItem(slotKey));
+            if (slots?.includes(bakeId)) {
+                const next: RunnerSlotIds = slots.map(id => id === bakeId ? null : id) as RunnerSlotIds;
+                await AsyncStorage.setItem(slotKey, JSON.stringify(next));
             }
         } catch (e) {
             console.error("[recipeStorage] updateBakeOutcomeInHistory failed", e);

@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Alert } from "react-native";
 import { ActiveBakeSection } from "../ActiveBakeSection";
@@ -108,42 +108,59 @@ async function renderCompletedBench(completedId: "A" | "B") {
   return { view, completed, other };
 }
 
-test("Bench completion blocks notes save, preserves B on New Bake, and keeps ordinary reset", async () => {
+test("completed A keeps its slot, remains selectable, and blocks a third bake", async () => {
   const { view, other } = await renderCompletedBench("A");
-  expect(view.getAllByText("Bake complete").length).toBeGreaterThan(0);
+  expect(view.getAllByText("A").length).toBeGreaterThan(0);
+  expect(view.getAllByText("B").length).toBeGreaterThan(0);
+  expect(view.getByText("Review & Log")).toBeTruthy();
   fireEvent.press(view.getByText("Review & Log"));
   expect(mockPush).toHaveBeenCalledWith(bakeReviewRoute("A"));
-  expect(view.queryByText("Complete Phase")).toBeNull();
 
-  // A stale completion-card notes save must never write A back into active storage.
-  const notesButton = view.queryByLabelText("Open bake notes");
-  if (notesButton) {
-    fireEvent.press(notesButton);
-    fireEvent.press(await waitFor(() => view.getByLabelText("Save notes")));
-  }
+  // Completed History data is read-only from the Runner.
   expect(view.queryByLabelText("Open bake notes")).toBeNull();
-  expect(view.queryByLabelText("Save notes")).toBeNull();
   expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([other]);
-  const historyAfterNotes = JSON.parse((await AsyncStorage.getItem(historyKey))!);
-  expect(historyAfterNotes).toHaveLength(1);
-  expect(historyAfterNotes[0].id).toBe("A");
-  expect(historyAfterNotes[0].notes).toBeUndefined();
+
+  fireEvent.press(view.getAllByText("B")[0]);
+  await waitFor(() => expect(view.getByText("Complete Phase")).toBeTruthy());
+  expect(view.queryByText("Review & Log")).toBeNull();
+  fireEvent.press(view.getAllByText("A")[0]);
+  await waitFor(() => expect(view.getByText("Review & Log")).toBeTruthy());
 
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   const write = jest.spyOn(AsyncStorage, "setItem");
   write.mockClear();
   fireEvent.press(view.getAllByText("New Bake").at(-1)!);
-  const dismiss = alert.mock.calls.at(-1)![2]!.find(action => action.text === "New Bake");
-  await dismiss?.onPress?.();
-  await waitFor(() => expect(view.queryByText("Review & Log")).toBeNull());
-  expect(view.getByText("Complete Phase")).toBeTruthy();
-  expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([other]);
+  expect(alert).toHaveBeenCalledWith("Runner full", expect.stringContaining("Review & Log"));
   expect(write).not.toHaveBeenCalledWith(activeKey, expect.anything());
+  expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([other]);
   expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)).toHaveLength(1);
 
+  await act(async () => { fireEvent.press(view.getAllByText("B")[0]); });
+  await waitFor(() => expect(view.getByText("Complete Phase")).toBeTruthy());
   fireEvent.press(view.getAllByText("New Bake").at(-1)!);
   const reset = alert.mock.calls.at(-1)![2]!.find(action => action.text === "Reset");
   await reset?.onPress?.();
   await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([]));
+  expect(view.getByText("Review & Log")).toBeTruthy();
   expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)).toHaveLength(1);
+});
+
+test("both completed bakes retain distinct slots and review IDs", async () => {
+  const { view } = await renderCompletedBench("A");
+  fireEvent.press(view.getAllByText("B")[0]);
+  await waitFor(() => expect(view.getByText("Complete Phase")).toBeTruthy());
+  fireEvent.press(view.getByText("Complete Phase"));
+  await waitFor(async () => {
+    const history = JSON.parse((await AsyncStorage.getItem(historyKey))!);
+    expect(history.map((item: any) => item.id).sort()).toEqual(["A", "B"]);
+    expect(JSON.parse((await AsyncStorage.getItem(activeKey))!)).toEqual([]);
+    expect(view.getByText("Review & Log")).toBeTruthy();
+  });
+  fireEvent.press(view.getByText("Review & Log"));
+  expect(mockPush).toHaveBeenLastCalledWith(bakeReviewRoute("B"));
+  fireEvent.press(view.getAllByText("A")[0]);
+  await waitFor(() => expect(view.getByText("Review & Log")).toBeTruthy());
+  fireEvent.press(view.getByText("Review & Log"));
+  expect(mockPush).toHaveBeenLastCalledWith(bakeReviewRoute("A"));
+  expect(JSON.parse((await AsyncStorage.getItem(historyKey))!)).toHaveLength(2);
 });
