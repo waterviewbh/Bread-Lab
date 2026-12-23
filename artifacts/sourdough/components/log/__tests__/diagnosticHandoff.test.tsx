@@ -38,6 +38,21 @@ test("requested completed bake loads from owner-scoped history instead of defaul
   expect(screen.queryByText("No bakes found to evaluate.")).toBeNull();
 });
 
+test("Diagnostic labels session start and actual completion, never archive time", async () => {
+  const startedAt = new Date(2026, 11, 19, 12).getTime();
+  const completedAt = new Date(2026, 11, 21, 12).getTime();
+  const savedAt = new Date(2026, 11, 22, 12).getTime();
+  await AsyncStorage.setItem(getOwnerStorageKey(BAKE_HISTORY_KEY, owner), JSON.stringify([{
+    ...bake("dated", "Dated Loaf"), startedAt, completedAt, savedAt,
+    phases: [{ key: "baking", name: "Baking", startedAt, completedAt, ingredients: [], instructions: [], readings: [] }],
+  }]));
+  render(<DiagnosticSection bakeId="dated" />);
+  await waitFor(() => expect(screen.getByText("Dated Loaf")).toBeTruthy());
+  expect(screen.getByText("Started on 12/19/2026")).toBeTruthy();
+  expect(screen.getByText("Completed on 12/21/2026")).toBeTruthy();
+  expect(screen.queryByText("Completed on 12/22/2026")).toBeNull();
+});
+
 test("owner-matched flat-cache bake remains reviewable", async () => {
   await AsyncStorage.setItem(BAKE_HISTORY_KEY, JSON.stringify([bake("flat", "Flat Loaf")]));
   render(<DiagnosticSection bakeId="flat" />);

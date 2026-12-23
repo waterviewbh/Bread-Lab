@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { getDeviceId } from "@/lib/deviceId";
 import { getStoredToken } from "@/lib/auth";
 import { resolveRootMasterId } from "@/lib/recipeUtils";
+import { finalBakeCompletionAt, formatBakeSessionDate } from "@/lib/bakeSessionDates";
 import { randomUUID } from "expo-crypto";
 
 const CATEGORY_ORDER: GlossaryCategory[] = ['crumb', 'shape', 'crust', 'volume'];
@@ -344,7 +345,10 @@ export function DiagnosticSection({ bakeId }: { bakeId?: string }) {
 
       {/* Bake Selector / Summary */}
       <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-        <Text style={[s.eyebrow, { color: colors.mutedForeground }]}>{new Date(selectedBake.startedAt).toLocaleDateString()}</Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+          <Text selectable={true} style={[s.eyebrow, { color: colors.mutedForeground, flexShrink: 1 }]}>Started on {formatBakeSessionDate(selectedBake.startedAt) ?? "—"}</Text>
+          <Text selectable={true} style={[s.eyebrow, { color: colors.mutedForeground, flexShrink: 1, textAlign: "right" }]}>Completed on {formatBakeSessionDate(finalBakeCompletionAt(selectedBake)) ?? "—"}</Text>
+        </View>
         <Text style={[s.bakeName, { color: colors.foreground }]}>{selectedBake.recipeName}</Text>
       </View>
 

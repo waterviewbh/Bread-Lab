@@ -36,6 +36,7 @@ import { typography, spacing, radius, fonts } from "@/constants/theme";
 import { SafePrint } from "@/lib/printUtils";
 import { getOwnerStorageKey } from "@/lib/storageUtils";
 import { bakeHistoryTimestamp } from "@/lib/recipeTypes";
+import { finalBakeCompletionAt, formatBakeSessionDate } from "@/lib/bakeSessionDates";
 import {
   addToFeedTombstone,
   removeFromFeedTombstone,
@@ -1864,9 +1865,6 @@ export default function HistoryScreen() {
               </Pressable>
               <View style={{ flex: 1, alignItems: "center" }}>
                 <Text style={[styles.detailTitle, { color: colors.foreground }]}>{selectedBakeDetail.recipeName}</Text>
-                <Text style={[styles.detailSubtitle, { color: colors.mutedForeground }]}>
-                  {new Date(selectedBakeDetail.startedAt).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
-                </Text>
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
                 <Pressable onPress={() => shareBakeDetail(selectedBakeDetail)} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })} accessibilityLabel="Share bake summary as PDF" accessibilityRole="button">
@@ -1876,6 +1874,10 @@ export default function HistoryScreen() {
                   <Feather name="printer" size={20} color={colors.primary} />
                 </Pressable>
               </View>
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingHorizontal: 20, paddingVertical: 8 }}>
+              <Text style={[styles.detailSubtitle, { color: colors.mutedForeground, flexShrink: 1 }]}>Started on {formatBakeSessionDate(selectedBakeDetail.startedAt) ?? "—"}</Text>
+              <Text style={[styles.detailSubtitle, { color: colors.mutedForeground, flexShrink: 1, textAlign: "right" }]}>Completed on {formatBakeSessionDate(finalBakeCompletionAt(selectedBakeDetail)) ?? "—"}</Text>
             </View>
             <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }}>
               {/* Bake-level notes */}

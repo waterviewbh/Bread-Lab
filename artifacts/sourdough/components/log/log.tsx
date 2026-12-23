@@ -8,6 +8,7 @@ import { useMigrationToast } from "@/contexts/MigrationToastContext";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { bakeReviewRoute } from "@/lib/bakeReview";
+import { finalBakeCompletionAt, formatBakeSessionDate } from "@/lib/bakeSessionDates";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
@@ -873,8 +874,12 @@ export function HistorySection() {
           <View style={{ flex: 1, backgroundColor: colors.background }}>
             <View style={[styles.detailHeader, { borderBottomColor: colors.border, paddingTop: insets.top + 20 }]}>
               <Pressable onPress={() => setSelectedBakeDetail(null)} hitSlop={12}><Ionicons name="close" size={22} color={colors.foreground} /></Pressable>
-              <View style={{ flex: 1, alignItems: "center" }}><Text selectable={true} style={[styles.detailTitle, { color: colors.foreground }]}>{selectedBakeDetail.recipeName}</Text><Text selectable={true} style={[styles.detailSubtitle, { color: colors.mutedForeground }]}>{new Date(selectedBakeDetail.startedAt).toLocaleDateString()}</Text></View>
+              <View style={{ flex: 1, alignItems: "center" }}><Text selectable={true} style={[styles.detailTitle, { color: colors.foreground }]}>{selectedBakeDetail.recipeName}</Text></View>
               <View style={{ flexDirection: "row", gap: 16 }}><Pressable onPress={() => shareBakeDetail(selectedBakeDetail)}><Feather name="share" size={20} color={colors.primary} /></Pressable><Pressable onPress={() => printBakeDetail(selectedBakeDetail)}><Feather name="printer" size={20} color={colors.primary} /></Pressable></View>
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingHorizontal: 20, paddingVertical: 8 }}>
+              <Text selectable={true} style={[styles.detailSubtitle, { color: colors.mutedForeground, flexShrink: 1 }]}>Started on {formatBakeSessionDate(selectedBakeDetail.startedAt) ?? "—"}</Text>
+              <Text selectable={true} style={[styles.detailSubtitle, { color: colors.mutedForeground, flexShrink: 1, textAlign: "right" }]}>Completed on {formatBakeSessionDate(finalBakeCompletionAt(selectedBakeDetail)) ?? "—"}</Text>
             </View>
             <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }}>
               {selectedBakeDetail.outcome?.overallScore ? (
